@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Register</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .reg-tabs { display:flex; gap:20px; border-bottom:1px solid var(--border); margin-bottom:18px; }
+  .reg-tab { padding:8px 2px 10px; font-size:13.5px; font-weight:700; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; }
+  .reg-tab.active { color:var(--ink); border-color:var(--gold); }
+  .reg-panel { display:none; }
+  .reg-panel.active { display:block; }
+  .denom-row { display:grid; grid-template-columns:80px 1fr 90px; align-items:center; gap:10px; margin-bottom:8px; }
+  .denom-row span { font-weight:700; font-size:13.5px; }
+  .denom-row input { padding:9px 11px; border-radius:9px; border:1.5px solid var(--border); width:100%; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS"></div>
+    <nav id="sidebar-nav"></nav>
+    <div class="role-tag" id="role-tag"></div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <h1>Register</h1>
+      <button class="btn btn-outline" onclick="openRegSettings()" title="Cash register options">⚙️</button>
+    </div>
+
+    <div class="reg-tabs">
+      <div class="reg-tab active" data-tab="current">Current register</div>
+      <div class="reg-tab" data-tab="previous">Previous registers</div>
+      <div class="reg-tab" data-tab="methods">Payment methods</div>
+      <div class="reg-tab" data-tab="banknote">Banknote counter</div>
+    </div>
+
+    <!-- CURRENT -->
+    <div class="reg-panel active" id="reg-current">
+      <div class="card" style="max-width:480px">
+        <div id="no-shift-view">
+          <p style="color:var(--muted);margin-bottom:14px">No register is open right now.</p>
+          <div class="field"><label>Opening cash amount</label><input type="number" id="opening-cash" value="0"></div>
+          <button class="btn btn-primary btn-block" onclick="openRegister()">Open register</button>
+        </div>
+        <div id="open-shift-view" style="display:none">
+          <div class="grid grid-2" style="margin-bottom:16px">
+            <div class="stat card"><div class="label">Opened at</div><div class="value" id="shift-opened-at" style="font-size:15px">-</div></div>
+            <div class="stat card gold"><div class="label">Opening cash</div><div class="value" id="shift-opening-cash" style="font-size:18px">-</div></div>
+          </div>
+          <div class="field"><label>Closing cash counted</label><input type="number" id="closing-cash" value="0"></div>
+          <button class="btn btn-danger btn-block" onclick="closeRegister()">Close register</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PREVIOUS -->
+    <div class="reg-panel" id="reg-previous">
+      <div class="card">
+        <table>
+          <thead><tr><th>Cashier</th><th>Opened</th><th>Closed</th><th>Opening cash</th><th>Closing cash</th><th>Expected</th><th>Variance</th></tr></thead>
+          <tbody id="previous-table"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- PAYMENT METHODS -->
+    <div class="reg-panel" id="reg-methods">
+      <div class="card" style="max-width:480px" id="methods-card">
+        <h3>Totals by payment method</h3>
+        <table><thead><tr><th>Method</th><th>Total</th></tr></thead><tbody id="methods-table"></tbody></table>
+      </div>
+    </div>
+
+    <!-- BANKNOTE COUNTER -->
+    <div class="reg-panel" id="reg-banknote">
+      <div class="card" style="max-width:380px">
+        <h3>Count the cash drawer</h3>
+        <div id="denom-rows"></div>
+        <div class="cart-total" style="border-top:2px solid var(--border);margin-top:10px;padding-top:12px">
+          <span>Counted total</span><span id="denom-total">TZS 0</span>
+        </div>
+        <button class="btn btn-secondary btn-block" style="margin-top:12px" onclick="useCountedTotal()">Use this as closing cash</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="reg-settings-modal" style="display:none">
+  <div class="modal wide">
+    <h3>Cash register options</h3>
+
+    <p style="font-weight:700;font-size:13px;margin-bottom:10px">Opening register</p>
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:6px"><input type="radio" name="rs-open" value="enter_amount" style="width:auto"> User must enter an opening amount</label>
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:6px"><input type="radio" name="rs-open" value="zero" style="width:auto"> Open register with zero balance</label>
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:16px"><input type="radio" name="rs-open" value="carry_over" style="width:auto"> Open with the final balance from the previous register</label>
+
+    <p style="font-weight:700;font-size:13px;margin-bottom:10px">Closing</p>
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:8px"><input type="checkbox" id="rs-requireclose" style="width:auto"> User must enter the closing balance</label>
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:8px"><input type="checkbox" id="rs-csv" style="width:auto"> Generate .CSV file (export)</label>
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:12px"><input type="checkbox" id="rs-autoreport" style="width:auto"> Generate cash register report automatically at closing</label>
+    <div class="row" style="align-items:center;margin-bottom:16px">
+      <span style="font-size:13.5px;font-weight:700">Close register by</span>
+      <label style="font-size:13px;display:flex;gap:6px;flex:none"><input type="radio" name="rs-closeby" value="total" style="width:auto"> Total</label>
+      <label style="font-size:13px;display:flex;gap:6px;flex:none"><input type="radio" name="rs-closeby" value="payment_method" style="width:auto"> Payment method</label>
+    </div>
+
+    <div class="row">
+      <div class="field"><label>Report printer</label><input type="text" id="rs-printer" placeholder="Default printer"></div>
+      <div class="field"><label>Type</label><select id="rs-format"><option value="plain">Paper</option><option value="coil">Coil</option></select></div>
+    </div>
+
+    <label style="font-size:13.5px;display:flex;gap:8px;margin:14px 0 8px"><input type="checkbox" id="rs-email" style="width:auto" onchange="toggleRsEmailFields()"> Send closing register report by email</label>
+    <p style="font-size:12px;color:var(--muted);margin-bottom:10px">Sends the report automatically right after the register is closed.</p>
+    <div id="rs-email-fields" style="display:none">
+      <div class="field"><label>Send the report to</label><input type="text" id="rs-email-to" placeholder="name@business.com, another@business.com"></div>
+      <div class="field"><label>Identify store under the subject line</label><input type="text" id="rs-email-subject" placeholder="e.g. Way POS — Mbeya General Store"></div>
+    </div>
+
+    <div class="row" style="margin-top:10px">
+      <button class="btn btn-outline" onclick="closeModal('reg-settings-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveRegSettings()">Save · F2</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireLogin();
+enforceLicense();
+requireRoles(['admin', 'manager', 'cashier']);
+renderSidebar('register.html');
+
+document.querySelectorAll('.reg-tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.reg-tab').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    document.querySelectorAll('.reg-panel').forEach(p => p.classList.remove('active'));
+    document.getElementById('reg-' + t.dataset.tab).classList.add('active');
+    if (t.dataset.tab === 'previous') loadPrevious();
+    if (t.dataset.tab === 'methods') loadMethods();
+  });
+});
+
+async function loadCurrent() {
+  await loadCurrency();
+  const shift = await api('/shifts/current');
+  if (shift) {
+    document.getElementById('no-shift-view').style.display = 'none';
+    document.getElementById('open-shift-view').style.display = 'block';
+    document.getElementById('shift-opened-at').textContent = new Date(shift.openedAt).toLocaleString();
+    document.getElementById('shift-opening-cash').textContent = fmtMoney(shift.openingCash);
+  } else {
+    document.getElementById('no-shift-view').style.display = 'block';
+    document.getElementById('open-shift-view').style.display = 'none';
+  }
+}
+
+async function openRegister() {
+  try {
+    await api('/shifts/open', { method: 'POST', body: { openingCash: document.getElementById('opening-cash').value } });
+    toast('Register opened', 'success');
+    loadCurrent();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function closeRegister() {
+  if (!confirm('Close the register with this counted amount?')) return;
+  try {
+    const result = await api('/shifts/close', { method: 'POST', body: { closingCash: document.getElementById('closing-cash').value } });
+    const variance = result.variance;
+    toast(variance === 0 ? 'Register closed - exact match' : `Register closed - variance ${fmtMoney(variance)}`, variance === 0 ? 'success' : 'error');
+    loadCurrent();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function loadPrevious() {
+  try {
+    const shifts = await api('/shifts');
+    document.getElementById('previous-table').innerHTML = shifts.filter(s => s.status === 'closed').map(s => `
+      <tr>
+        <td>${s.cashierName}</td>
+        <td>${new Date(s.openedAt).toLocaleString()}</td>
+        <td>${s.closedAt ? new Date(s.closedAt).toLocaleString() : '-'}</td>
+        <td>${fmtMoney(s.openingCash)}</td>
+        <td>${fmtMoney(s.closingCash || 0)}</td>
+        <td>${fmtMoney(s.expectedCash || 0)}</td>
+        <td>${s.variance ? `<span class="badge ${s.variance < 0 ? 'badge-danger' : 'badge-teal'}">${fmtMoney(s.variance)}</span>` : fmtMoney(0)}</td>
+      </tr>
+    `).join('') || '<tr><td colspan="7" class="empty-state">No closed registers yet.</td></tr>';
+  } catch (err) { document.getElementById('previous-table').innerHTML = '<tr><td colspan="7" class="empty-state">Could not load history.</td></tr>'; }
+}
+
+async function loadMethods() {
+  try {
+    const summary = await api('/reports/summary');
+    const rows = Object.entries(summary.byMethod || {});
+    document.getElementById('methods-table').innerHTML = rows.map(([method, total]) => `
+      <tr><td style="text-transform:capitalize">${method.replace(/_/g, ' ')}</td><td>${fmtMoney(total)}</td></tr>
+    `).join('') || '<tr><td colspan="2" class="empty-state">No sales yet.</td></tr>';
+  } catch {
+    document.getElementById('methods-card').innerHTML = '<p class="empty-state">Only admins and managers can view this breakdown.</p>';
+  }
+}
+
+// ---- banknote counter ----
+const denominations = [10000, 5000, 2000, 1000, 500, 200, 100, 50];
+const denomRows = document.getElementById('denom-rows');
+denominations.forEach(d => {
+  const row = document.createElement('div');
+  row.className = 'denom-row';
+  row.innerHTML = `<span>${d.toLocaleString()}</span><input type="number" min="0" value="0" data-denom="${d}" oninput="updateDenomTotal()"><span id="sub-${d}">0</span>`;
+  denomRows.appendChild(row);
+});
+function updateDenomTotal() {
+  let total = 0;
+  denomRows.querySelectorAll('input').forEach(inp => {
+    const denom = Number(inp.dataset.denom);
+    const count = Number(inp.value) || 0;
+    const sub = denom * count;
+    document.getElementById('sub-' + denom).textContent = sub.toLocaleString();
+    total += sub;
+  });
+  document.getElementById('denom-total').textContent = fmtMoney(total);
+  window.__countedTotal = total;
+}
+function useCountedTotal() {
+  document.getElementById('closing-cash').value = window.__countedTotal || 0;
+  document.querySelector('[data-tab="current"]').click();
+  toast('Counted total applied to closing cash', 'success');
+}
+
+loadCurrent();
+
+// ---- cash register options (gear icon) ----
+function toggleRsEmailFields() {
+  document.getElementById('rs-email-fields').style.display = document.getElementById('rs-email').checked ? 'block' : 'none';
+}
+async function openRegSettings() {
+  const settings = await api('/settings');
+  const ro = settings.registerOptions || {};
+  document.querySelector(`input[name="rs-open"][value="${ro.openingMode || 'enter_amount'}"]`).checked = true;
+  document.getElementById('rs-requireclose').checked = ro.requireClosingBalance !== false;
+  document.getElementById('rs-csv').checked = !!ro.generateCsvExport;
+  document.getElementById('rs-autoreport').checked = ro.autoReportOnClose !== false;
+  document.querySelector(`input[name="rs-closeby"][value="${ro.closeBy || 'total'}"]`).checked = true;
+  document.getElementById('rs-printer').value = ro.reportPrinterName || '';
+  document.getElementById('rs-format').value = ro.reportFormat || 'plain';
+  document.getElementById('rs-email').checked = !!ro.emailReport;
+  document.getElementById('rs-email-to').value = ro.emailReportTo || '';
+  document.getElementById('rs-email-subject').value = ro.emailReportSubjectStore || '';
+  toggleRsEmailFields();
+  document.getElementById('reg-settings-modal').style.display = 'flex';
+}
+async function saveRegSettings() {
+  try {
+    await api('/settings', { method: 'PUT', body: {
+      registerOptions: {
+        openingMode: document.querySelector('input[name="rs-open"]:checked').value,
+        requireClosingBalance: document.getElementById('rs-requireclose').checked,
+        generateCsvExport: document.getElementById('rs-csv').checked,
+        autoReportOnClose: document.getElementById('rs-autoreport').checked,
+        closeBy: document.querySelector('input[name="rs-closeby"]:checked').value,
+        reportPrinterName: document.getElementById('rs-printer').value,
+        reportFormat: document.getElementById('rs-format').value,
+        emailReport: document.getElementById('rs-email').checked,
+        emailReportTo: document.getElementById('rs-email-to').value,
+        emailReportSubjectStore: document.getElementById('rs-email-subject').value
+      }
+    }});
+    toast('Register options saved', 'success');
+    closeModal('reg-settings-modal');
+  } catch (err) { toast(err.message, 'error'); }
+}
+</script>
+</body>
+</html>

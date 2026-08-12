@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Customers</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .photo-upload { width:100px; height:100px; border-radius:50%; background:rgba(255,106,61,0.06); border:2px dashed #F3C9B4; display:flex; align-items:center; justify-content:center; cursor:pointer; color:var(--gold); flex-direction:column; gap:4px; font-size:11px; font-weight:700; overflow:hidden; }
+  .photo-upload img { width:100%; height:100%; object-fit:cover; }
+  .cust-search { max-width:320px; margin-bottom:14px; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS"></div>
+    <nav id="sidebar-nav"></nav>
+    <div class="role-tag" id="role-tag"></div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <h1>Customers &amp; Debt</h1>
+      <div class="row" style="max-width:260px">
+        <button class="btn btn-outline" onclick="openCustSettings()" title="Customer settings">⚙️</button>
+        <button class="btn btn-primary" onclick="openCustomerModal()">+ Add customer</button>
+      </div>
+    </div>
+
+    <input class="cust-search" type="text" id="cust-search" placeholder="Search customers by name or phone..." oninput="renderTable()">
+
+    <div class="card">
+      <table>
+        <thead><tr><th></th><th>Name</th><th>Phone</th><th>Debt owed</th><th>Store credit</th><th></th></tr></thead>
+        <tbody id="customers-table"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="customer-modal" style="display:none">
+  <div class="modal" style="width:440px">
+    <h3 id="cust-modal-title">Add customer</h3>
+    <input type="hidden" id="c-id">
+    <div style="display:flex;gap:18px">
+      <div>
+        <label class="photo-upload" id="c-photo-label">
+          <span id="c-photo-placeholder">+ Photo</span>
+          <img id="c-photo-preview" style="display:none">
+        </label>
+        <input type="file" id="c-photo-file" accept="image/*" style="display:none">
+        <input type="hidden" id="c-photo-url">
+      </div>
+      <div style="flex:1">
+        <div class="field"><label>Full name</label><input type="text" id="c-name"></div>
+        <div class="field"><label>Phone</label><input type="text" id="c-phone"></div>
+      </div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Birth date</label><input type="date" id="c-birth"></div>
+      <div class="field"><label>Gender</label>
+        <select id="c-gender"><option value="">Not specified</option><option>Female</option><option>Male</option></select>
+      </div>
+    </div>
+    <div class="field"><label>Address</label><input type="text" id="c-address"></div>
+    <div class="row">
+      <div class="field"><label>Nickname</label><input type="text" id="c-nickname" placeholder="Optional"></div>
+      <div class="field"><label>Email</label><input type="email" id="c-email" placeholder="Optional"></div>
+    </div>
+    <div class="field"><label>Debt limit (leave blank to use the store default)</label><input type="number" id="c-debtlimit" placeholder="e.g. 50000"></div>
+    <div class="field"><label>Notes</label><textarea id="c-notes" rows="2" style="width:100%;padding:11px 13px;border-radius:11px;border:1.5px solid var(--border)"></textarea></div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('customer-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCustomer()">Save · F2</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="repay-modal" style="display:none">
+  <div class="modal" style="width:320px">
+    <h3>Record debt payment</h3>
+    <input type="hidden" id="repay-id">
+    <div class="field"><label>Amount received</label><input type="number" id="repay-amount"></div>
+    <div class="field">
+      <label>Payment method</label>
+      <select id="repay-method">
+        <option value="cash">Cash</option>
+        <option value="lipa_kwa_simu">Lipa kwa Simu</option>
+        <option value="mpesa">M-Pesa</option>
+        <option value="tigopesa">Tigo Pesa</option>
+        <option value="airtelmoney">Airtel Money</option>
+        <option value="halopesa">HaloPesa</option>
+        <option value="bank">Bank Transfer</option>
+        <option value="card">Card</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('repay-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="submitRepay()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="cust-settings-modal" style="display:none">
+  <div class="modal" style="width:420px">
+    <h3>Customer settings</h3>
+    <div class="field"><label>Default debt limit</label><input type="number" id="cs-debtlimit" value="0"></div>
+    <p style="font-size:12.5px;color:var(--muted);margin:-8px 0 16px">Applies to any customer who doesn't have a limit of their own. Set to 0 if you don't allow debt sales.</p>
+    <label style="font-size:13px;display:flex;align-items:center;gap:8px;margin-bottom:10px">
+      <input type="checkbox" id="cs-printreceipt" style="width:auto" onchange="toggleCsPrintFields()"> Print customer account receipt
+    </label>
+    <div id="cs-print-fields" style="display:none;padding-left:22px">
+      <label style="font-size:13px;display:flex;align-items:center;gap:8px;margin-bottom:12px">
+        <input type="checkbox" id="cs-autoprint" style="width:auto"> Print automatically
+      </label>
+      <div class="field"><label>Printer</label>
+        <select id="cs-printer">
+          <option>Default printer</option>
+          <option>Send to PDF</option>
+          <option>Fax</option>
+        </select>
+      </div>
+      <div class="field"><label>Format</label>
+        <select id="cs-format"><option value="plain">Plain paper</option><option value="coil">Coil</option></select>
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('cust-settings-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveCustSettings()">Save · F2</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireLogin();
+enforceLicense();
+renderSidebar('customers.html');
+let customers = [];
+
+async function loadCustomers() {
+  await loadCurrency();
+  customers = await api('/customers');
+  renderTable();
+}
+
+function renderTable() {
+  const q = document.getElementById('cust-search').value.trim().toLowerCase();
+  const filtered = customers.filter(c => !q || c.name.toLowerCase().includes(q) || (c.phone || '').includes(q));
+  document.getElementById('customers-table').innerHTML = filtered.map(c => `
+    <tr>
+      <td>${c.photo ? `<img src="${c.photo}" style="width:32px;height:32px;border-radius:50%;object-fit:cover">` : `<div style="width:32px;height:32px;border-radius:50%;background:#EEEFF2;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:var(--muted)">${c.name.charAt(0).toUpperCase()}</div>`}</td>
+      <td>${c.name}${c.nickname ? ` <span style="color:var(--muted);font-size:12px">"${c.nickname}"</span>` : ''}</td>
+      <td>${c.phone || '-'}</td>
+      <td>${c.debt > 0 ? `<span class="badge badge-danger">${fmtMoney(c.debt)}</span>` : fmtMoney(0)}</td>
+      <td>${fmtMoney(c.storeCredit || 0)}</td>
+      <td>
+        <button class="btn btn-outline btn-sm" onclick="editCustomer('${c.id}')">Edit</button>
+        ${c.debt > 0 ? `<button class="btn btn-teal btn-sm" onclick="openRepay('${c.id}')">Record payment</button>` : ''}
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" class="empty-state">No customers yet.</td></tr>';
+}
+
+function resetCustomerForm() {
+  ['c-id','c-name','c-phone','c-birth','c-address','c-nickname','c-email','c-debtlimit','c-notes','c-photo-url'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('c-gender').value = '';
+  document.getElementById('c-photo-preview').style.display = 'none';
+  document.getElementById('c-photo-placeholder').style.display = 'block';
+}
+
+function openCustomerModal() {
+  document.getElementById('cust-modal-title').textContent = 'Add customer';
+  resetCustomerForm();
+  document.getElementById('customer-modal').style.display = 'flex';
+}
+
+function editCustomer(id) {
+  const c = customers.find(x => x.id === id);
+  document.getElementById('cust-modal-title').textContent = 'Edit customer';
+  document.getElementById('c-id').value = c.id;
+  document.getElementById('c-name').value = c.name;
+  document.getElementById('c-phone').value = c.phone || '';
+  document.getElementById('c-birth').value = c.birthDate ? c.birthDate.slice(0, 10) : '';
+  document.getElementById('c-gender').value = c.gender || '';
+  document.getElementById('c-address').value = c.address || '';
+  document.getElementById('c-nickname').value = c.nickname || '';
+  document.getElementById('c-email').value = c.email || '';
+  document.getElementById('c-debtlimit').value = c.debtLimit != null ? c.debtLimit : '';
+  document.getElementById('c-notes').value = c.notes || '';
+  document.getElementById('c-photo-url').value = c.photo || '';
+  const preview = document.getElementById('c-photo-preview');
+  if (c.photo) { preview.src = c.photo; preview.style.display = 'block'; document.getElementById('c-photo-placeholder').style.display = 'none'; }
+  else { preview.style.display = 'none'; document.getElementById('c-photo-placeholder').style.display = 'block'; }
+  document.getElementById('customer-modal').style.display = 'flex';
+}
+
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+document.getElementById('c-photo-label').addEventListener('click', () => document.getElementById('c-photo-file').click());
+document.getElementById('c-photo-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const formData = new FormData();
+  formData.append('image', file);
+  try {
+    const res = await fetch('/api/upload', { method: 'POST', headers: { 'Authorization': 'Bearer ' + getToken() }, body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Upload failed');
+    document.getElementById('c-photo-url').value = data.url;
+    const preview = document.getElementById('c-photo-preview');
+    preview.src = data.url; preview.style.display = 'block';
+    document.getElementById('c-photo-placeholder').style.display = 'none';
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+async function saveCustomer() {
+  const id = document.getElementById('c-id').value;
+  const payload = {
+    name: document.getElementById('c-name').value.trim(),
+    phone: document.getElementById('c-phone').value.trim(),
+    birthDate: document.getElementById('c-birth').value || null,
+    gender: document.getElementById('c-gender').value,
+    address: document.getElementById('c-address').value.trim(),
+    nickname: document.getElementById('c-nickname').value.trim(),
+    email: document.getElementById('c-email').value.trim(),
+    debtLimit: document.getElementById('c-debtlimit').value || null,
+    notes: document.getElementById('c-notes').value.trim(),
+    photo: document.getElementById('c-photo-url').value || null
+  };
+  if (!payload.name) { toast('Enter a name', 'error'); return; }
+  try {
+    if (id) await api('/customers/' + id, { method: 'PUT', body: payload });
+    else await api('/customers', { method: 'POST', body: payload });
+    toast('Customer saved', 'success');
+    closeModal('customer-modal');
+    loadCustomers();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+function openRepay(id) {
+  document.getElementById('repay-id').value = id;
+  document.getElementById('repay-modal').style.display = 'flex';
+}
+
+async function submitRepay() {
+  const id = document.getElementById('repay-id').value;
+  try {
+    await api(`/customers/${id}/repay`, { method: 'POST', body: {
+      amount: document.getElementById('repay-amount').value,
+      paymentMethod: document.getElementById('repay-method').value
+    }});
+    toast('Payment recorded', 'success');
+    closeModal('repay-modal');
+    loadCustomers();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+loadCustomers();
+
+// ---- customer settings (gear icon) ----
+function toggleCsPrintFields() {
+  document.getElementById('cs-print-fields').style.display = document.getElementById('cs-printreceipt').checked ? 'block' : 'none';
+}
+async function openCustSettings() {
+  const settings = await api('/settings');
+  const co = settings.customerOptions || {};
+  document.getElementById('cs-debtlimit').value = co.defaultDebtLimit || 0;
+  document.getElementById('cs-printreceipt').checked = !!co.printReceipt;
+  document.getElementById('cs-autoprint').checked = !!co.printAutomatically;
+  document.getElementById('cs-printer').value = co.printerName || 'Default printer';
+  document.getElementById('cs-format').value = co.format || 'plain';
+  toggleCsPrintFields();
+  document.getElementById('cust-settings-modal').style.display = 'flex';
+}
+async function saveCustSettings() {
+  try {
+    await api('/settings', { method: 'PUT', body: {
+      customerOptions: {
+        defaultDebtLimit: Number(document.getElementById('cs-debtlimit').value) || 0,
+        printReceipt: document.getElementById('cs-printreceipt').checked,
+        printAutomatically: document.getElementById('cs-autoprint').checked,
+        printerName: document.getElementById('cs-printer').value,
+        format: document.getElementById('cs-format').value
+      }
+    }});
+    toast('Customer settings saved', 'success');
+    closeModal('cust-settings-modal');
+  } catch (err) { toast(err.message, 'error'); }
+}
+</script>
+</body>
+</html>

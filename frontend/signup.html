@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Get started</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .code-row { display:flex; gap:8px; margin-bottom:16px; }
+  .code-row input { width:44px; text-align:center; padding:12px 0; border-radius:10px; border:1.5px solid var(--border); font-size:18px; font-weight:700; }
+  .code-row input:focus { outline:none; border-color:var(--gold); }
+  .resend-link { font-size:12.5px; color:var(--gold-dark); font-weight:700; cursor:pointer; }
+</style>
+</head>
+<body>
+<div class="login-wrap">
+  <div class="login-card" style="width:420px">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS" style="height:44px"></div>
+    <div class="wiz-dots"><span id="dot1" class="done"></span><span id="dot2"></span><span id="dot3"></span><span id="dot4"></span></div>
+
+    <!-- STEP 1: business type -->
+    <div class="wiz-step active" id="step1">
+      <h3 style="margin-bottom:4px">What kind of business is this?</h3>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:18px">This just helps us set things up right for you.</p>
+      <div class="type-grid" id="typeGrid">
+        <div class="type-opt" data-type="general"><div class="ic">🛍️</div><span class="label">Retail store</span></div>
+        <div class="type-opt" data-type="restaurant"><div class="ic">🍽️</div><span class="label">Restaurant / cafe</span></div>
+        <div class="type-opt" data-type="grocery"><div class="ic">🛒</div><span class="label">Grocery store</span></div>
+        <div class="type-opt" data-type="pharmacy"><div class="ic">💊</div><span class="label">Pharmacy</span></div>
+        <div class="type-opt" data-type="salon"><div class="ic">💈</div><span class="label">Salon / barbershop</span></div>
+        <div class="type-opt" data-type="hardware"><div class="ic">🔧</div><span class="label">Hardware store</span></div>
+        <div class="type-opt" data-type="electronics"><div class="ic">🔌</div><span class="label">Electronics store</span></div>
+        <div class="type-opt" data-type="wholesale"><div class="ic">📦</div><span class="label">Wholesaler</span></div>
+        <div class="type-opt" data-type="other"><div class="ic">✳️</div><span class="label">Other</span></div>
+      </div>
+      <button class="btn btn-primary btn-block" id="toStep2" disabled>Continue</button>
+    </div>
+
+    <!-- STEP 2: business info -->
+    <div class="wiz-step" id="step2">
+      <h3 style="margin-bottom:4px">Tell us about your business</h3>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:18px">This appears on receipts and reports.</p>
+      <div class="field"><label>Business name</label><input id="bizName" placeholder="e.g. Mbeya General Store"></div>
+      <div class="field"><label>Region / country where the business is located</label>
+        <select id="bizRegion">
+          <option value="TZ">Tanzania</option>
+          <option value="KE">Kenya</option>
+          <option value="UG">Uganda</option>
+          <option value="RW">Rwanda</option>
+          <option value="NG">Nigeria</option>
+          <option value="GH">Ghana</option>
+          <option value="ZA">South Africa</option>
+          <option value="US">United States</option>
+          <option value="GB">United Kingdom</option>
+          <option value="IN">India</option>
+          <option value="other">Other</option>
+        </select>
+      </div>
+      <div class="field"><label>Address</label><input id="bizAddress" placeholder="Street, city"></div>
+      <div class="field"><label>Phone number</label><input id="bizPhone" placeholder="+255 ..."></div>
+      <div class="wiz-actions">
+        <button class="wiz-back" id="backTo1">Back</button>
+        <button class="btn btn-primary" id="toStep3">Continue</button>
+      </div>
+    </div>
+
+    <!-- STEP 3: email + verification -->
+    <div class="wiz-step" id="step3">
+      <h3 style="margin-bottom:4px">Verify your email</h3>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:18px" id="verifySub">We'll send a 6-digit code to confirm it's you.</p>
+
+      <div id="emailEntry">
+        <div class="field"><label>Email address</label><input id="bizEmail" type="email" placeholder="you@business.com"></div>
+        <button class="btn btn-primary btn-block" id="sendCodeBtn">Send verification code</button>
+      </div>
+
+      <div id="codeEntry" style="display:none">
+        <div class="code-row">
+          <input maxlength="1"><input maxlength="1"><input maxlength="1"><input maxlength="1"><input maxlength="1"><input maxlength="1">
+        </div>
+        <p style="font-size:12.5px;color:var(--muted);margin-bottom:16px">Didn't get it? <span class="resend-link" id="resendBtn">Resend code</span></p>
+        <button class="btn btn-primary btn-block" id="verifyCodeBtn">Verify &amp; continue</button>
+      </div>
+
+      <div class="wiz-actions"><button class="wiz-back" id="backTo2">Back</button></div>
+    </div>
+
+    <!-- STEP 4: your account -->
+    <div class="wiz-step" id="step4">
+      <h3 style="margin-bottom:4px">Create your admin account</h3>
+      <p style="font-size:13px;color:var(--muted);margin-bottom:18px">You'll use this to log in and manage everything.</p>
+      <div class="field"><label>Your full name</label><input id="fullName" placeholder="e.g. Juma Mwakalinga"></div>
+      <div class="row">
+        <div class="field"><label>Username</label><input id="username" placeholder="e.g. juma"></div>
+        <div class="field"><label>Password</label><input id="password" type="password" placeholder="At least 4 characters"></div>
+      </div>
+      <div class="wiz-actions">
+        <button class="wiz-back" id="backTo3">Back</button>
+        <button class="btn btn-primary" id="finishSignup">Create my account &amp; start</button>
+      </div>
+    </div>
+
+    <p class="login-hint">Already set up? <a href="login.html">Log in instead</a></p>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+// If setup is already done, don't show this screen again - send them to login
+(async function checkSetup() {
+  try {
+    const status = await fetch('/api/auth/setup/status').then(r => r.json());
+    if (status.setupComplete) window.location.href = 'login.html';
+  } catch {}
+})();
+
+let chosenType = null;
+document.querySelectorAll('.type-opt').forEach(el => {
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.type-opt').forEach(o => o.classList.remove('sel'));
+    el.classList.add('sel');
+    chosenType = el.dataset.type;
+    document.getElementById('toStep2').disabled = false;
+  });
+});
+
+function goStep(n) {
+  document.querySelectorAll('.wiz-step').forEach(s => s.classList.remove('active'));
+  document.getElementById('step' + n).classList.add('active');
+  for (let i = 1; i <= 4; i++) document.getElementById('dot' + i).classList.toggle('done', i <= n);
+}
+document.getElementById('toStep2').onclick = () => goStep(2);
+document.getElementById('backTo1').onclick = () => goStep(1);
+document.getElementById('toStep3').onclick = () => {
+  if (!document.getElementById('bizName').value.trim()) { toast('Enter your business name', 'error'); return; }
+  goStep(3);
+};
+document.getElementById('backTo2').onclick = () => goStep(2);
+document.getElementById('backTo3').onclick = () => goStep(3);
+
+// ---- step 3: real email verification ----
+async function sendCode() {
+  const email = document.getElementById('bizEmail').value.trim();
+  if (!email || !email.includes('@')) { toast('Enter a valid email address', 'error'); return; }
+  try {
+    await api('/auth/send-code', { method: 'POST', body: { email } });
+    document.getElementById('verifySub').textContent = 'Enter the 6-digit code sent to ' + email;
+    document.getElementById('emailEntry').style.display = 'none';
+    document.getElementById('codeEntry').style.display = 'block';
+    document.querySelector('#codeEntry input').focus();
+    toast('Code sent - check the inbox for ' + email, 'success');
+  } catch (err) { toast(err.message, 'error'); }
+}
+document.getElementById('sendCodeBtn').onclick = sendCode;
+document.getElementById('resendBtn').onclick = sendCode;
+
+document.querySelectorAll('.code-row input').forEach((inp, i, arr) => {
+  inp.addEventListener('input', () => { if (inp.value && arr[i + 1]) arr[i + 1].focus(); });
+});
+
+document.getElementById('verifyCodeBtn').onclick = async () => {
+  const email = document.getElementById('bizEmail').value.trim();
+  const code = [...document.querySelectorAll('.code-row input')].map(i => i.value).join('');
+  if (code.length !== 6) { toast('Enter the full 6-digit code', 'error'); return; }
+  try {
+    await api('/auth/verify-code', { method: 'POST', body: { email, code } });
+    goStep(4);
+  } catch (err) { toast(err.message, 'error'); }
+};
+
+// ---- step 4: finish ----
+document.getElementById('finishSignup').onclick = async () => {
+  const body = {
+    businessName: document.getElementById('bizName').value.trim(),
+    businessAddress: document.getElementById('bizAddress').value.trim(),
+    businessPhone: document.getElementById('bizPhone').value.trim(),
+    businessCategory: chosenType || 'general',
+    region: document.getElementById('bizRegion').value,
+    contactEmail: document.getElementById('bizEmail').value.trim(),
+    name: document.getElementById('fullName').value.trim(),
+    username: document.getElementById('username').value.trim(),
+    password: document.getElementById('password').value
+  };
+  if (!body.name || !body.username || !body.password) {
+    toast('Fill in your name, username and password', 'error');
+    return;
+  }
+  try {
+    const data = await api('/auth/setup', { method: 'POST', body });
+    setSession(data.token, data.user);
+    window.location.href = 'index.html';
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+};
+</script>
+</body>
+</html>

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Settings</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS"></div>
+    <nav id="sidebar-nav"></nav>
+    <div class="role-tag" id="role-tag"></div>
+  </div>
+  <div class="main">
+    <div class="topbar"><h1>Settings & Users</h1></div>
+
+    <div class="grid grid-2" style="margin-bottom:16px">
+      <div class="card">
+        <h3>Business info</h3>
+        <div class="field"><label>Business name</label><input type="text" id="biz-name"></div>
+        <div class="field"><label>Business type</label>
+          <select id="biz-category">
+            <option value="general">Retail store</option>
+            <option value="restaurant">Restaurant / cafe</option>
+            <option value="grocery">Grocery store</option>
+            <option value="pharmacy">Pharmacy</option>
+            <option value="salon">Salon / barbershop</option>
+            <option value="hardware">Hardware store</option>
+            <option value="electronics">Electronics store</option>
+            <option value="wholesale">Wholesaler</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="field"><label>Currency code</label><input type="text" id="biz-currency" placeholder="TZS"></div>
+        <div class="field"><label>Receipt footer message</label><input type="text" id="biz-footer"></div>
+        <div class="field">
+          <label>Business logo (shown only on printed receipts)</label>
+          <input type="file" id="biz-logo-file" accept="image/*">
+          <input type="hidden" id="biz-logo-url">
+          <div><img id="biz-logo-preview" src="" alt="" style="display:none;max-width:100px;margin-top:8px;border-radius:8px;border:1px solid var(--border)"></div>
+        </div>
+        <button class="btn btn-primary" onclick="saveSettings()">Save</button>
+      </div>
+      <div class="card">
+        <h3>Change my password</h3>
+        <div class="field"><label>Current password</label><input type="password" id="cur-pass"></div>
+        <div class="field"><label>New password</label><input type="password" id="new-pass"></div>
+        <button class="btn btn-secondary" onclick="changePassword()">Update password</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h3>Region &amp; language</h3>
+      <div class="row">
+        <div class="field"><label>Region / country</label>
+          <select id="biz-region">
+            <option value="TZ">Tanzania</option>
+            <option value="KE">Kenya</option>
+            <option value="UG">Uganda</option>
+            <option value="RW">Rwanda</option>
+            <option value="NG">Nigeria</option>
+            <option value="GH">Ghana</option>
+            <option value="ZA">South Africa</option>
+            <option value="US">United States</option>
+            <option value="GB">United Kingdom</option>
+            <option value="IN">India</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="field"><label>Language</label>
+          <select id="biz-language">
+            <option value="en">English</option>
+            <option value="sw">Kiswahili</option>
+            <option value="fr">Français</option>
+            <option value="pt">Português</option>
+            <option value="ar">العربية</option>
+            <option value="hi">हिन्दी</option>
+          </select>
+        </div>
+      </div>
+      <p style="font-size:12px;color:var(--muted);margin:-6px 0 14px">
+        Language is saved as a preference for now — this build's interface is English-only, so
+        changing this doesn't translate the screens yet. It's here ready for when translations are added.
+      </p>
+      <button class="btn btn-primary" onclick="saveRegionLanguage()">Save</button>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h3>Payment accounts (M-Pesa, Tigo Pesa, Bank, etc.)</h3>
+      <p style="font-size:13px;color:var(--muted)">Add each mobile money number or bank account your business uses. At checkout, cashiers pick which one the customer paid into - this powers the account balances on your dashboard.</p>
+      <table>
+        <thead><tr><th>Label</th><th>Network</th><th>Number</th><th></th></tr></thead>
+        <tbody id="accounts-table"></tbody>
+      </table>
+      <div class="row" style="margin-top:12px">
+        <input type="text" id="acc-label" placeholder="Label e.g. Shop M-Pesa">
+        <select id="acc-network">
+          <option value="mpesa">M-Pesa</option>
+          <option value="tigopesa">Tigo Pesa</option>
+          <option value="airtelmoney">Airtel Money</option>
+          <option value="halopesa">HaloPesa</option>
+          <option value="bank">Bank</option>
+        </select>
+        <input type="text" id="acc-number" placeholder="Phone or account number">
+        <button class="btn btn-primary btn-sm" onclick="addAccount()">Add</button>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="topbar" style="margin-bottom:10px"><h3>Staff accounts</h3><button class="btn btn-primary btn-sm" onclick="openUserModal()">+ Add staff</button></div>
+      <table>
+        <thead><tr><th>Name</th><th>Username</th><th>Role</th><th>Status</th><th></th></tr></thead>
+        <tbody id="users-table"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>Manager authorization codes</h3>
+      <p style="font-size:13.5px;color:var(--muted)">Managers need a one-time code from you to add, edit, or delete a product. Generate one here and share it with them.</p>
+      <div class="row">
+        <select id="code-manager"></select>
+        <input type="number" id="code-minutes" value="15" placeholder="Valid for (minutes)">
+        <button class="btn btn-primary" onclick="generateCode()">Generate code</button>
+      </div>
+      <div id="code-result" style="margin-top:10px"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="user-modal" style="display:none">
+  <div class="modal" style="width:340px">
+    <h3>Add staff account</h3>
+    <div class="field"><label>Full name</label><input type="text" id="u-name"></div>
+    <div class="field"><label>Username</label><input type="text" id="u-username"></div>
+    <div class="field"><label>Password</label><input type="password" id="u-password"></div>
+    <div class="field">
+      <label>Role</label>
+      <select id="u-role">
+        <option value="cashier">Cashier - can sell and view products</option>
+        <option value="manager">Manager - can manage stock/sales, needs a code to edit products</option>
+        <option value="admin">Admin - full access</option>
+      </select>
+    </div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('user-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveUser()">Create account</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireLogin();
+enforceLicense();
+renderSidebar('settings.html');
+if (getUser()?.role !== 'admin') { toast('Admin access only', 'error'); setTimeout(() => window.location.href = 'index.html', 800); }
+
+async function loadSettings() {
+  const s = await api('/settings');
+  document.getElementById('biz-name').value = s.businessName;
+  document.getElementById('biz-category').value = s.businessCategory || 'general';
+  document.getElementById('biz-currency').value = s.currency;
+  document.getElementById('biz-footer').value = s.receiptFooter;
+  document.getElementById('biz-logo-url').value = s.logoUrl || '';
+  document.getElementById('biz-region').value = s.region || 'TZ';
+  document.getElementById('biz-language').value = s.language || 'en';
+  if (s.logoUrl) {
+    document.getElementById('biz-logo-preview').src = s.logoUrl;
+    document.getElementById('biz-logo-preview').style.display = 'block';
+  }
+}
+
+document.getElementById('biz-logo-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const formData = new FormData();
+  formData.append('image', file);
+  try {
+    const res = await fetch('/api/upload', { method: 'POST', headers: { 'Authorization': 'Bearer ' + getToken() }, body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Upload failed');
+    document.getElementById('biz-logo-url').value = data.url;
+    document.getElementById('biz-logo-preview').src = data.url;
+    document.getElementById('biz-logo-preview').style.display = 'block';
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+async function saveSettings() {
+  try {
+    await api('/settings', { method: 'PUT', body: {
+      businessName: document.getElementById('biz-name').value,
+      businessCategory: document.getElementById('biz-category').value,
+      currency: document.getElementById('biz-currency').value,
+      receiptFooter: document.getElementById('biz-footer').value,
+      logoUrl: document.getElementById('biz-logo-url').value
+    }});
+    toast('Settings saved', 'success');
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function saveRegionLanguage() {
+  try {
+    await api('/settings', { method: 'PUT', body: {
+      region: document.getElementById('biz-region').value,
+      language: document.getElementById('biz-language').value
+    }});
+    toast('Region & language saved', 'success');
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function changePassword() {
+  try {
+    await api('/auth/change-password', { method: 'POST', body: {
+      currentPassword: document.getElementById('cur-pass').value,
+      newPassword: document.getElementById('new-pass').value
+    }});
+    toast('Password updated', 'success');
+    document.getElementById('cur-pass').value = '';
+    document.getElementById('new-pass').value = '';
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function loadUsers() {
+  const users = await api('/users');
+  document.getElementById('users-table').innerHTML = users.map(u => `
+    <tr>
+      <td>${u.name}</td><td>${u.username}</td>
+      <td><span class="badge badge-navy">${u.role}</span></td>
+      <td>${u.active ? '<span class="badge badge-teal">Active</span>' : '<span class="badge badge-danger">Disabled</span>'}</td>
+      <td>
+        ${u.role !== 'admin' ? `
+          <button class="btn btn-outline btn-sm" onclick="toggleUser('${u.id}', ${!u.active})">${u.active ? 'Disable' : 'Enable'}</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteUser('${u.id}')">Delete</button>
+        ` : ''}
+      </td>
+    </tr>
+  `).join('');
+
+  const managers = users.filter(u => u.role === 'manager' && u.active);
+  document.getElementById('code-manager').innerHTML = managers.map(m => `<option value="${m.id}">${m.name}</option>`).join('') || '<option value="">No managers yet</option>';
+}
+
+function openUserModal() { document.getElementById('user-modal').style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+async function saveUser() {
+  try {
+    await api('/users', { method: 'POST', body: {
+      name: document.getElementById('u-name').value,
+      username: document.getElementById('u-username').value,
+      password: document.getElementById('u-password').value,
+      role: document.getElementById('u-role').value
+    }});
+    toast('Account created', 'success');
+    closeModal('user-modal');
+    loadUsers();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function toggleUser(id, active) {
+  try { await api(`/users/${id}/status`, { method: 'PUT', body: { active } }); loadUsers(); } catch (err) { toast(err.message, 'error'); }
+}
+async function deleteUser(id) {
+  if (!confirm('Delete this account?')) return;
+  try { await api(`/users/${id}`, { method: 'DELETE' }); loadUsers(); } catch (err) { toast(err.message, 'error'); }
+}
+
+async function generateCode() {
+  const managerId = document.getElementById('code-manager').value;
+  if (!managerId) { toast('No manager selected', 'error'); return; }
+  try {
+    const res = await api('/users/generate-code', { method: 'POST', body: { managerId, minutes: document.getElementById('code-minutes').value } });
+    document.getElementById('code-result').innerHTML = `<div class="card" style="background:#FCEBD1"><strong style="font-size:22px;letter-spacing:3px">${res.code}</strong><p style="font-size:13px">${res.message}</p></div>`;
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function loadAccounts() {
+  const accounts = await api('/settings/payment-accounts');
+  const networkNames = { mpesa: 'M-Pesa', tigopesa: 'Tigo Pesa', airtelmoney: 'Airtel Money', halopesa: 'HaloPesa', bank: 'Bank' };
+  document.getElementById('accounts-table').innerHTML = accounts.map(a => `
+    <tr>
+      <td>${a.label}</td><td>${networkNames[a.network] || a.network}</td><td>${a.accountNumber}</td>
+      <td><button class="btn btn-danger btn-sm" onclick="deleteAccount('${a.id}')">Delete</button></td>
+    </tr>
+  `).join('') || '<tr><td colspan="4" class="empty-state">No accounts added yet.</td></tr>';
+}
+
+async function addAccount() {
+  try {
+    await api('/settings/payment-accounts', { method: 'POST', body: {
+      label: document.getElementById('acc-label').value,
+      network: document.getElementById('acc-network').value,
+      accountNumber: document.getElementById('acc-number').value
+    }});
+    document.getElementById('acc-label').value = '';
+    document.getElementById('acc-number').value = '';
+    toast('Account added', 'success');
+    loadAccounts();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function deleteAccount(id) {
+  if (!confirm('Remove this account?')) return;
+  try { await api('/settings/payment-accounts/' + id, { method: 'DELETE' }); loadAccounts(); } catch (err) { toast(err.message, 'error'); }
+}
+
+loadSettings();
+loadUsers();
+loadAccounts();
+</script>
+</body>
+</html>

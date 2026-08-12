@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Products</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .pf-tabs { display:flex; gap:20px; border-bottom:1px solid var(--border); margin-bottom:16px; }
+  .pf-tab { padding:8px 2px 10px; font-size:13px; font-weight:700; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; }
+  .pf-tab.active { color:var(--ink); border-color:var(--gold); }
+  .pf-panel { display:none; }
+  .pf-panel.active { display:block; }
+  .switch { width:36px; height:21px; border-radius:12px; background:#DADCE0; position:relative; cursor:pointer; display:inline-block; vertical-align:middle; }
+  .switch::after { content:""; position:absolute; width:17px; height:17px; border-radius:50%; background:#fff; top:2px; left:2px; transition:left .15s; }
+  .switch.on { background:var(--gold); }
+  .switch.on::after { left:17px; }
+  .bundle-row { display:grid; grid-template-columns:1fr 90px 90px 32px; gap:8px; align-items:center; margin-bottom:8px; }
+  .modal.wide { width:600px; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS"></div>
+    <nav id="sidebar-nav"></nav>
+    <div class="role-tag" id="role-tag"></div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <h1>Products</h1>
+      <div class="row" style="max-width:220px">
+        <button class="btn btn-outline" onclick="openProductOptions()" title="Product options">⚙️</button>
+        <button class="btn btn-primary" onclick="openProductModal()">+ Add product</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead><tr><th>Name</th><th>Barcode</th><th>Category</th><th>Price</th><th>Stock</th><th>Expiry</th><th></th></tr></thead>
+        <tbody id="products-table"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Product options -->
+<div class="modal-backdrop" id="product-options-modal" style="display:none">
+  <div class="modal" style="width:440px">
+    <h3>Product options</h3>
+
+    <p style="font-weight:700;font-size:13px;margin-bottom:8px">Generate product codes automatically</p>
+    <div class="row" style="align-items:center;margin-bottom:6px">
+      <span style="font-size:13.5px">Number of digits</span>
+      <input type="number" id="po-digits" min="3" max="12" style="max-width:80px">
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 16px">Used whenever the Code field is left blank when adding a product.</p>
+
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:6px"><input type="checkbox" id="po-quick" style="width:auto"> Use quick product registration</label>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 16px">Just code, name and price to start - fill in the rest later.</p>
+
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:6px"><input type="checkbox" id="po-dupcodes" style="width:auto"> Allow more than one product with the same code</label>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 16px">Turn this on to register variants (size/color) that share a code.</p>
+
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:8px"><input type="checkbox" id="po-autoprice" style="width:auto" onchange="togglePoMarkup()"> Calculate sales price automatically</label>
+    <div class="field" id="po-markup-field" style="display:none;max-width:160px;margin-bottom:6px"><label>Default markup %</label><input type="number" id="po-markup"></div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 16px">E.g. a $100 cost with 50% markup becomes a $150 sale price. Can still be overridden per product.</p>
+
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('product-options-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveProductOptions()">Save · F2</button>
+    </div>
+  </div>
+</div>
+
+<!-- Add / Edit product modal -->
+<div class="modal-backdrop" id="product-modal" style="display:none">
+  <div class="modal wide">
+    <h3 id="modal-title">Add product</h3>
+    <input type="hidden" id="edit-id">
+    <div class="pf-tabs">
+      <div class="pf-tab active" data-tab="data">Data</div>
+      <div class="pf-tab" data-tab="bundle">Bundle</div>
+      <div class="pf-tab" data-tab="tax">Tax</div>
+      <div class="pf-tab" data-tab="suppliers">Suppliers</div>
+      <div class="pf-tab" data-tab="options">Options</div>
+      <div class="pf-tab" data-tab="expiration">Expiration</div>
+    </div>
+
+    <!-- DATA -->
+    <div class="pf-panel active" id="tab-data">
+      <div class="row">
+        <div class="field"><label>Product name</label><input type="text" id="p-name"></div>
+        <div class="field"><label>Barcode</label><input type="text" id="p-barcode" placeholder="Scan or type"></div>
+      </div>
+      <div class="field">
+        <label>Product photo</label>
+        <input type="file" id="p-image-file" accept="image/*">
+        <input type="hidden" id="p-image-url">
+        <img id="p-image-preview" src="" alt="" style="display:none;max-width:100px;margin-top:8px;border-radius:8px;border:1px solid var(--border)">
+      </div>
+      <div class="row">
+        <div class="field"><label>Category</label><input type="text" id="p-category" list="category-list" placeholder="e.g. Beverages"><datalist id="category-list"></datalist></div>
+        <div class="field"><label>Unit</label><input type="text" id="p-unit" placeholder="pcs, kg, box..." value="pcs"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Cost price</label><input type="number" id="p-cost"></div>
+        <div class="field"><label>Selling price</label><input type="number" id="p-price"></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Opening stock</label><input type="number" id="p-stock" value="0"></div>
+        <div class="field"><label>Low-stock alert level</label><input type="number" id="p-min" value="0"></div>
+      </div>
+      <label style="font-size:13px;display:flex;align-items:center;gap:8px;margin-bottom:4px">
+        <span class="switch" id="sw-weight" onclick="toggleSwitch(this)"></span> Sold by weight (e.g. price per kg)
+      </label>
+    </div>
+
+    <!-- BUNDLE -->
+    <div class="pf-panel" id="tab-bundle">
+      <label style="font-size:13px;display:flex;align-items:center;gap:8px;margin-bottom:14px">
+        <span class="switch" id="sw-bundle" onclick="toggleSwitch(this, toggleBundleFields)"></span> This is a bundle of other products
+      </label>
+      <div id="bundle-fields" style="display:none">
+        <div id="bundle-rows"></div>
+        <button class="btn btn-outline btn-sm" onclick="addBundleRow()">+ Add item to bundle</button>
+        <p style="font-size:12px;color:var(--muted);margin-top:10px">Pick a product and how many units of it go into one bundle unit.</p>
+      </div>
+    </div>
+
+    <!-- TAX -->
+    <div class="pf-panel" id="tab-tax">
+      <div class="field" style="max-width:260px">
+        <label>Tax applied to this product</label>
+        <select id="p-tax"><option value="0">No tax</option></select>
+      </div>
+      <div class="row" style="align-items:flex-end">
+        <div class="field"><label>New tax name</label><input type="text" id="new-tax-name" placeholder="e.g. VAT"></div>
+        <div class="field"><label>Percent</label><input type="number" id="new-tax-pct" placeholder="18"></div>
+        <button class="btn btn-outline" style="margin-bottom:14px" onclick="addTax()">Add</button>
+      </div>
+    </div>
+
+    <!-- SUPPLIERS -->
+    <div class="pf-panel" id="tab-suppliers">
+      <div class="row">
+        <div class="field"><label>Supplier</label><select id="p-supplier"><option value="">None</option></select></div>
+        <div class="field"><label>Supplier's reference code</label><input type="text" id="p-supplier-ref"></div>
+      </div>
+      <p style="font-size:12px;color:var(--muted)">This links a product to a supplier you've already added on the Suppliers page.</p>
+    </div>
+
+    <!-- OPTIONS -->
+    <div class="pf-panel" id="tab-options">
+      <p style="font-weight:700;font-size:13px;margin-bottom:10px">Commission for salesperson</p>
+      <div class="row">
+        <div class="field"><label>Commission %</label><input type="number" id="p-commission-pct" value="0"></div>
+        <div class="field"><label>Applies to</label><select id="p-commission-base"><option value="sellPrice">Sale price</option><option value="costPrice">Cost price</option></select></div>
+      </div>
+
+      <p style="font-weight:700;font-size:13px;margin:16px 0 10px">Scale label reading</p>
+      <select id="p-scale-mode" style="width:260px;padding:11px 13px;border-radius:11px;border:1.5px solid var(--border)">
+        <option value="off">Off</option>
+        <option value="price">Label contains the PRICE</option>
+        <option value="weight">Label contains the WEIGHT</option>
+      </select>
+
+      <p style="font-weight:700;font-size:13px;margin:16px 0 10px">Loyalty</p>
+      <label style="font-size:13px;display:flex;align-items:center;gap:8px;margin-bottom:10px">
+        <span class="switch" id="sw-loyalty" onclick="toggleSwitch(this, toggleLoyaltyFields)"></span> This product can be redeemed as a reward
+      </label>
+      <div class="field" id="loyalty-points-field" style="display:none;max-width:200px">
+        <label>Points required to redeem</label><input type="number" id="p-loyalty-points" value="0">
+      </div>
+    </div>
+
+    <!-- EXPIRATION -->
+    <div class="pf-panel" id="tab-expiration">
+      <label style="font-size:13px;display:flex;align-items:center;gap:8px;margin-bottom:10px">
+        <input type="checkbox" id="p-perishable" style="width:auto"> This product expires (perishable)
+      </label>
+      <div class="field" id="expiry-field" style="display:none;max-width:220px">
+        <label>Expiry date</label><input type="date" id="p-expiry">
+      </div>
+    </div>
+
+    <div class="row" style="margin-top:16px">
+      <button class="btn btn-outline" onclick="closeModal('product-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveProduct()">Save product · F2</button>
+    </div>
+  </div>
+</div>
+
+<!-- Manager unlock-code modal -->
+<div class="modal-backdrop" id="unlock-modal" style="display:none">
+  <div class="modal" style="width:340px">
+    <h3>Authorization needed</h3>
+    <p style="font-size:13.5px;color:var(--muted)">Ask the admin/owner to send you a one-time code to make this change.</p>
+    <div class="field"><label>Authorization code</label><input type="text" id="unlock-code-input" maxlength="6"></div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('unlock-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="retryWithUnlockCode()">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireLogin();
+enforceLicense();
+requireRoles(['admin', 'manager']);
+renderSidebar('products.html');
+
+let products = [];
+let taxes = [];
+let suppliers = [];
+let pendingAction = null;
+
+// ---- tabs ----
+document.querySelectorAll('.pf-tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.pf-tab').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    document.querySelectorAll('.pf-panel').forEach(p => p.classList.remove('active'));
+    document.getElementById('tab-' + t.dataset.tab).classList.add('active');
+  });
+});
+
+function toggleSwitch(el, onChange) {
+  el.classList.toggle('on');
+  if (onChange) onChange(el.classList.contains('on'));
+}
+function toggleBundleFields(on) { document.getElementById('bundle-fields').style.display = on ? 'block' : 'none'; }
+function toggleLoyaltyFields(on) { document.getElementById('loyalty-points-field').style.display = on ? 'block' : 'none'; }
+
+// ---- bundle rows ----
+function addBundleRow(productId, qty) {
+  const wrap = document.createElement('div');
+  wrap.className = 'bundle-row';
+  const opts = products.map(p => `<option value="${p.id}" ${p.id === productId ? 'selected' : ''}>${p.name}</option>`).join('');
+  wrap.innerHTML = `
+    <select class="bundle-product">${opts}</select>
+    <input type="number" class="bundle-qty" placeholder="Qty" value="${qty || 1}" min="1">
+    <span style="font-size:12px;color:var(--muted)">units</span>
+    <button class="btn btn-outline btn-sm" onclick="this.closest('.bundle-row').remove()">✕</button>`;
+  document.getElementById('bundle-rows').appendChild(wrap);
+}
+function collectBundleItems() {
+  return [...document.querySelectorAll('.bundle-row')].map(row => ({
+    productId: row.querySelector('.bundle-product').value,
+    quantity: Number(row.querySelector('.bundle-qty').value) || 1
+  })).filter(i => i.productId);
+}
+
+// ---- taxes ----
+async function loadTaxes() {
+  taxes = await api('/taxes');
+  const sel = document.getElementById('p-tax');
+  sel.innerHTML = '<option value="0">No tax</option>' + taxes.map(t => `<option value="${t.percent}" data-id="${t.id}">${t.name} (${t.percent}%)</option>`).join('');
+}
+async function addTax() {
+  const name = document.getElementById('new-tax-name').value.trim();
+  const pct = document.getElementById('new-tax-pct').value;
+  if (!name || pct === '') { toast('Enter a tax name and percent', 'error'); return; }
+  try {
+    await api('/taxes', { method: 'POST', body: { name, percent: pct } });
+    document.getElementById('new-tax-name').value = '';
+    document.getElementById('new-tax-pct').value = '';
+    await loadTaxes();
+    toast('Tax added', 'success');
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+// ---- suppliers ----
+async function loadSuppliers() {
+  suppliers = await api('/suppliers');
+  document.getElementById('p-supplier').innerHTML = '<option value="">None</option>' +
+    suppliers.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+}
+
+// ---- categories datalist ----
+function refreshCategoryList() {
+  const cats = [...new Set(products.map(p => p.category).filter(Boolean))];
+  document.getElementById('category-list').innerHTML = cats.map(c => `<option value="${c}">`).join('');
+}
+
+async function loadProducts() {
+  await loadCurrency();
+  await Promise.all([loadTaxes(), loadSuppliers()]);
+  products = await api('/products');
+  refreshCategoryList();
+  document.getElementById('products-table').innerHTML = products.map(p => `
+    <tr>
+      <td>${p.image ? `<img src="${p.image}" style="width:34px;height:34px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px">` : ''}${p.name}</td>
+      <td>${p.barcode || '-'}</td>
+      <td>${p.category}</td>
+      <td>${fmtMoney(p.sellPrice)}</td>
+      <td>${p.stock <= p.minStock ? `<span class="badge badge-danger">${p.stock} ${p.unit}</span>` : `${p.stock} ${p.unit}`}</td>
+      <td>${p.expiryDate ? new Date(p.expiryDate).toLocaleDateString() : '-'}</td>
+      <td>
+        <button class="btn btn-outline btn-sm" onclick="editProduct('${p.id}')">Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.id}')">Delete</button>
+        <button class="btn btn-secondary btn-sm" onclick="printLabel('${p.id}')">Label</button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" class="empty-state">No products yet.</td></tr>';
+}
+
+function resetTabs() {
+  document.querySelectorAll('.pf-tab').forEach((t, i) => t.classList.toggle('active', i === 0));
+  document.querySelectorAll('.pf-panel').forEach((p, i) => p.classList.toggle('active', i === 0));
+}
+
+function openProductModal() {
+  document.getElementById('modal-title').textContent = 'Add product';
+  document.getElementById('edit-id').value = '';
+  ['p-name','p-barcode','p-category','p-cost','p-price','p-stock','p-min','p-expiry','p-supplier-ref','p-loyalty-points'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('p-unit').value = 'pcs';
+  document.getElementById('p-perishable').checked = false;
+  document.getElementById('expiry-field').style.display = 'none';
+  document.getElementById('p-image-url').value = '';
+  document.getElementById('p-image-file').value = '';
+  document.getElementById('p-image-preview').style.display = 'none';
+  document.getElementById('p-tax').value = '0';
+  document.getElementById('p-supplier').value = '';
+  document.getElementById('p-commission-pct').value = 0;
+  document.getElementById('p-commission-base').value = 'sellPrice';
+  document.getElementById('p-scale-mode').value = 'off';
+  document.getElementById('bundle-rows').innerHTML = '';
+  ['sw-weight','sw-bundle','sw-loyalty'].forEach(id => document.getElementById(id).classList.remove('on'));
+  toggleBundleFields(false);
+  toggleLoyaltyFields(false);
+  resetTabs();
+  document.getElementById('product-modal').style.display = 'flex';
+}
+
+function editProduct(id) {
+  const p = products.find(x => x.id === id);
+  document.getElementById('modal-title').textContent = 'Edit product';
+  document.getElementById('edit-id').value = p.id;
+  document.getElementById('p-name').value = p.name;
+  document.getElementById('p-barcode').value = p.barcode || '';
+  document.getElementById('p-category').value = p.category;
+  document.getElementById('p-unit').value = p.unit;
+  document.getElementById('p-cost').value = p.costPrice;
+  document.getElementById('p-price').value = p.sellPrice;
+  document.getElementById('p-stock').value = p.stock;
+  document.getElementById('p-min').value = p.minStock;
+  document.getElementById('p-perishable').checked = p.isPerishable;
+  document.getElementById('expiry-field').style.display = p.isPerishable ? 'block' : 'none';
+  document.getElementById('p-expiry').value = p.expiryDate ? p.expiryDate.slice(0, 10) : '';
+  document.getElementById('p-image-url').value = p.image || '';
+  document.getElementById('p-image-file').value = '';
+  const preview = document.getElementById('p-image-preview');
+  if (p.image) { preview.src = p.image; preview.style.display = 'block'; } else { preview.style.display = 'none'; }
+
+  document.getElementById('p-tax').value = p.taxRate || 0;
+  document.getElementById('p-supplier').value = p.supplierId || '';
+  document.getElementById('p-supplier-ref').value = p.supplierRefCode || '';
+  document.getElementById('p-commission-pct').value = p.commissionPct || 0;
+  document.getElementById('p-commission-base').value = p.commissionBase || 'sellPrice';
+  document.getElementById('p-scale-mode').value = p.scaleLabelMode || 'off';
+  document.getElementById('p-loyalty-points').value = p.loyaltyPointsRequired || 0;
+
+  document.getElementById('sw-weight').classList.toggle('on', !!p.soldByWeight);
+  document.getElementById('sw-bundle').classList.toggle('on', !!(p.bundleItems && p.bundleItems.length));
+  document.getElementById('sw-loyalty').classList.toggle('on', !!p.loyaltyRedeemable);
+  toggleBundleFields(!!(p.bundleItems && p.bundleItems.length));
+  toggleLoyaltyFields(!!p.loyaltyRedeemable);
+  document.getElementById('bundle-rows').innerHTML = '';
+  (p.bundleItems || []).forEach(i => addBundleRow(i.productId, i.quantity));
+
+  resetTabs();
+  document.getElementById('product-modal').style.display = 'flex';
+}
+
+document.getElementById('p-perishable').addEventListener('change', e => {
+  document.getElementById('expiry-field').style.display = e.target.checked ? 'block' : 'none';
+});
+
+document.getElementById('p-image-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const formData = new FormData();
+  formData.append('image', file);
+  try {
+    const res = await fetch('/api/upload', {
+      method: 'POST',
+      headers: { 'Authorization': 'Bearer ' + getToken() },
+      body: formData
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Image upload failed');
+    document.getElementById('p-image-url').value = data.url;
+    const preview = document.getElementById('p-image-preview');
+    preview.src = data.url;
+    preview.style.display = 'block';
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+function productPayload() {
+  return {
+    name: document.getElementById('p-name').value.trim(),
+    barcode: document.getElementById('p-barcode').value.trim() || null,
+    category: document.getElementById('p-category').value.trim() || 'General',
+    unit: document.getElementById('p-unit').value.trim() || 'pcs',
+    costPrice: document.getElementById('p-cost').value,
+    sellPrice: document.getElementById('p-price').value,
+    stock: document.getElementById('p-stock').value,
+    minStock: document.getElementById('p-min').value,
+    isPerishable: document.getElementById('p-perishable').checked,
+    expiryDate: document.getElementById('p-expiry').value || null,
+    image: document.getElementById('p-image-url').value || null,
+    soldByWeight: document.getElementById('sw-weight').classList.contains('on'),
+    taxRate: document.getElementById('p-tax').value,
+    supplierId: document.getElementById('p-supplier').value || null,
+    supplierRefCode: document.getElementById('p-supplier-ref').value.trim() || null,
+    commissionPct: document.getElementById('p-commission-pct').value,
+    commissionBase: document.getElementById('p-commission-base').value,
+    scaleLabelMode: document.getElementById('p-scale-mode').value,
+    loyaltyRedeemable: document.getElementById('sw-loyalty').classList.contains('on'),
+    loyaltyPointsRequired: document.getElementById('p-loyalty-points').value,
+    bundleItems: document.getElementById('sw-bundle').classList.contains('on') ? collectBundleItems() : []
+  };
+}
+
+async function saveProduct(unlockCode) {
+  const id = document.getElementById('edit-id').value;
+  const payload = productPayload();
+  if (!payload.name || !payload.sellPrice) { toast('Name and selling price are required', 'error'); return; }
+  try {
+    if (id) await api('/products/' + id, { method: 'PUT', body: payload, unlockCode });
+    else await api('/products', { method: 'POST', body: payload, unlockCode });
+    toast('Product saved', 'success');
+    closeModal('product-modal');
+    closeModal('unlock-modal');
+    loadProducts();
+  } catch (err) {
+    if (err.data && err.data.code_required) {
+      pendingAction = { type: 'save' };
+      closeModal('product-modal');
+      document.getElementById('unlock-modal').style.display = 'flex';
+    } else toast(err.message, 'error');
+  }
+}
+
+async function deleteProduct(id, unlockCode) {
+  if (!unlockCode && !confirm('Delete this product?')) return;
+  try {
+    await api('/products/' + id, { method: 'DELETE', unlockCode });
+    toast('Product deleted', 'success');
+    closeModal('unlock-modal');
+    loadProducts();
+  } catch (err) {
+    if (err.data && err.data.code_required) {
+      pendingAction = { type: 'delete', id };
+      document.getElementById('unlock-modal').style.display = 'flex';
+    } else toast(err.message, 'error');
+  }
+}
+
+function retryWithUnlockCode() {
+  const code = document.getElementById('unlock-code-input').value.trim();
+  if (!code) { toast('Enter the code the admin sent you', 'error'); return; }
+  if (pendingAction?.type === 'save') saveProduct(code);
+  else if (pendingAction?.type === 'delete') deleteProduct(pendingAction.id, code);
+  document.getElementById('unlock-code-input').value = '';
+}
+
+async function printLabel(id) {
+  const p = products.find(x => x.id === id);
+  const win = window.open('', '_blank', 'width=300,height=200');
+  win.document.write(`
+    <html><body style="font-family:monospace;text-align:center;padding:10px">
+      <h3>${p.name}</h3>
+      <p style="font-size:20px">${p.barcode || 'NO BARCODE'}</p>
+      <p style="font-size:18px;font-weight:bold">${fmtMoney(p.sellPrice)}</p>
+      <script>window.print()<\/script>
+    </body></html>`);
+}
+
+loadProducts();
+
+// ---- product options (gear icon) ----
+function togglePoMarkup() {
+  document.getElementById('po-markup-field').style.display = document.getElementById('po-autoprice').checked ? 'block' : 'none';
+}
+async function openProductOptions() {
+  const settings = await api('/settings');
+  const po = settings.productOptions || {};
+  document.getElementById('po-digits').value = po.autoCodeDigits || 6;
+  document.getElementById('po-quick').checked = po.quickRegistration !== false;
+  document.getElementById('po-dupcodes').checked = !!po.allowDuplicateCodes;
+  document.getElementById('po-autoprice').checked = !!po.autoPrice;
+  document.getElementById('po-markup').value = po.defaultMarkupPct || 0;
+  togglePoMarkup();
+  document.getElementById('product-options-modal').style.display = 'flex';
+}
+async function saveProductOptions() {
+  try {
+    await api('/settings', { method: 'PUT', body: {
+      productOptions: {
+        autoCodeDigits: Number(document.getElementById('po-digits').value) || 6,
+        quickRegistration: document.getElementById('po-quick').checked,
+        allowDuplicateCodes: document.getElementById('po-dupcodes').checked,
+        autoPrice: document.getElementById('po-autoprice').checked,
+        defaultMarkupPct: Number(document.getElementById('po-markup').value) || 0
+      }
+    }});
+    toast('Product options saved', 'success');
+    closeModal('product-options-modal');
+  } catch (err) { toast(err.message, 'error'); }
+}
+</script>
+</body>
+</html>

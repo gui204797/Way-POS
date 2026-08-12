@@ -1,0 +1,14 @@
+{
+  "name": "way-pos-monorepo",
+  "version": "1.0.0",
+  "description": "Way POS - installs as two desktop apps: Way Server (database/admin utility) and Way Admin (the day-to-day POS), sharing one backend.",
+  "private": true,
+  "scripts": {
+    "install:all": "npm install --prefix backend && npm install --prefix electron-server && npm install --prefix electron-admin",
+    "dev:server": "npm start --prefix electron-server",
+    "dev:admin": "npm start --prefix electron-admin",
+    "build:win": "npm run build:win --prefix electron-server && npm run build:win --prefix electron-admin",
+    "build:mac": "npm run build:mac --prefix electron-server && npm run build:mac --prefix electron-admin"
+  },
+  "engines": { "node": ">=18.0.0" }
+}

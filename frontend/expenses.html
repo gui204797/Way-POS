@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Expenses</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS"></div>
+    <nav id="sidebar-nav"></nav>
+    <div class="role-tag" id="role-tag"></div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <h1>Expenses</h1>
+      <button class="btn btn-primary" onclick="openExpenseModal()">+ Add expense</button>
+    </div>
+
+    <div class="grid grid-3" style="margin-bottom:16px">
+      <div class="card stat gold"><div class="label">Stock purchases</div><div class="value" id="e-purchases">-</div></div>
+      <div class="card stat danger"><div class="label">Other expenses</div><div class="value" id="e-other">-</div></div>
+      <div class="card stat"><div class="label">Total</div><div class="value" id="e-total">-</div></div>
+    </div>
+
+    <div class="card">
+      <table>
+        <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Type</th><th>Amount</th><th>By</th><th></th></tr></thead>
+        <tbody id="expenses-table"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="expense-modal" style="display:none">
+  <div class="modal" style="width:360px">
+    <h3>Add a business expense</h3>
+    <p style="font-size:13px;color:var(--muted)">For things like rent, electricity, transport - not stock purchases (record those from the Suppliers page instead).</p>
+    <div class="field"><label>Description</label><input type="text" id="ex-desc" placeholder="e.g. Shop rent - July"></div>
+    <div class="field"><label>Category</label><input type="text" id="ex-category" placeholder="e.g. Rent, Utilities, Transport"></div>
+    <div class="field"><label>Amount</label><input type="number" id="ex-amount"></div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('expense-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveExpense()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireLogin();
+enforceLicense();
+requireRoles(['admin', 'manager']);
+renderSidebar('expenses.html');
+
+async function loadExpenses() {
+  await loadCurrency();
+  const expenses = await api('/expenses');
+  const purchases = expenses.filter(e => e.type === 'purchase').reduce((s, e) => s + e.amount, 0);
+  const other = expenses.filter(e => e.type === 'other').reduce((s, e) => s + e.amount, 0);
+  document.getElementById('e-purchases').textContent = fmtMoney(purchases);
+  document.getElementById('e-other').textContent = fmtMoney(other);
+  document.getElementById('e-total').textContent = fmtMoney(purchases + other);
+
+  document.getElementById('expenses-table').innerHTML = expenses.map(e => `
+    <tr>
+      <td>${new Date(e.createdAt).toLocaleDateString()}</td>
+      <td>${e.description}</td>
+      <td>${e.category}</td>
+      <td><span class="badge ${e.type === 'purchase' ? 'badge-gold' : 'badge-navy'}">${e.type}</span></td>
+      <td>${fmtMoney(e.amount)}</td>
+      <td>${e.createdByName}</td>
+      <td>${e.type === 'other' ? `<button class="btn btn-danger btn-sm" onclick="deleteExpense('${e.id}')">Delete</button>` : ''}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="7" class="empty-state">No expenses recorded yet.</td></tr>';
+}
+
+function openExpenseModal() { document.getElementById('expense-modal').style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+async function saveExpense() {
+  try {
+    await api('/expenses', { method: 'POST', body: {
+      description: document.getElementById('ex-desc').value,
+      category: document.getElementById('ex-category').value,
+      amount: document.getElementById('ex-amount').value
+    }});
+    toast('Expense added', 'success');
+    closeModal('expense-modal');
+    loadExpenses();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function deleteExpense(id) {
+  if (!confirm('Delete this expense?')) return;
+  try {
+    await api('/expenses/' + id, { method: 'DELETE' });
+    loadExpenses();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+loadExpenses();
+</script>
+</body>
+</html>

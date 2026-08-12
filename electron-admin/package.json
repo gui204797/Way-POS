@@ -1,0 +1,52 @@
+{
+  "name": "way-admin",
+  "version": "1.0.0",
+  "description": "Way Admin - the day-to-day POS app for Way POS (Sales, Products, Customers, Reports...).",
+  "main": "main.js",
+  "author": "Way POS",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win",
+    "build:mac": "electron-builder --mac",
+    "build:all": "electron-builder -mw"
+  },
+  "devDependencies": {
+    "electron": "^30.0.0",
+    "electron-builder": "^24.13.3"
+  },
+  "engines": { "node": ">=18.0.0" },
+  "build": {
+    "appId": "com.waypos.admin",
+    "productName": "Way Admin",
+    "asar": false,
+    "icon": "build/icon.png",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": [
+      "main.js",
+      "package.json"
+    ],
+    "extraResources": [
+      { "from": "../backend", "to": "backend", "filter": ["**/*", "!data", "!uploads"] },
+      { "from": "../frontend", "to": "frontend", "filter": ["**/*"] }
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Way Admin"
+    },
+    "mac": {
+      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],
+      "icon": "build/icon.png",
+      "category": "public.app-category.business"
+    },
+    "dmg": { "title": "Way Admin" }
+  }
+}

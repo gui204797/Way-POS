@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Stock & Warehouses</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .stk-tabs { display:flex; gap:20px; border-bottom:1px solid var(--border); margin-bottom:16px; }
+  .stk-tab { padding:8px 2px 10px; font-size:13.5px; font-weight:700; color:var(--muted); cursor:pointer; border-bottom:2px solid transparent; }
+  .stk-tab.active { color:var(--ink); border-color:var(--gold); }
+  .stk-panel { display:none; }
+  .stk-panel.active { display:block; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS"></div>
+    <nav id="sidebar-nav"></nav>
+    <div class="role-tag" id="role-tag"></div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <h1>Stock</h1>
+      <div class="row" style="max-width:460px">
+        <button class="btn btn-outline" onclick="openStockSettings()" title="Stock settings">⚙️</button>
+        <button class="btn btn-secondary" onclick="openWarehouseModal()">+ Warehouse</button>
+        <button class="btn btn-primary" onclick="openMovementModal()">Record stock movement</button>
+      </div>
+    </div>
+
+    <div class="stk-tabs">
+      <div class="stk-tab active" data-tab="byproduct">Stock by product</div>
+      <div class="stk-tab" data-tab="movements">Stock movements</div>
+    </div>
+
+    <!-- STOCK BY PRODUCT -->
+    <div class="stk-panel active" id="stk-byproduct">
+      <div class="grid grid-2" style="margin-bottom:16px">
+        <div class="card">
+          <h3>Warehouses</h3>
+          <table><thead><tr><th>Name</th><th>Location</th></tr></thead><tbody id="warehouses-table"></tbody></table>
+        </div>
+        <div class="card">
+          <h3>Low stock & expiry alerts</h3>
+          <div id="alerts"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row" style="margin-bottom:12px;max-width:400px">
+          <input type="text" id="prod-search" placeholder="Search products..." oninput="renderProductStock()">
+        </div>
+        <table>
+          <thead><tr><th>Product</th><th>Category</th><th>Current stock</th><th>Low stock alert</th></tr></thead>
+          <tbody id="product-stock-table"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- STOCK MOVEMENTS -->
+    <div class="stk-panel" id="stk-movements">
+      <div class="card">
+        <h3>Recent stock movements</h3>
+        <table>
+          <thead><tr><th>Date</th><th>Product</th><th>Type</th><th>Qty</th><th>By</th><th>Note</th></tr></thead>
+          <tbody id="movements-table"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="warehouse-modal" style="display:none">
+  <div class="modal" style="width:340px">
+    <h3>New warehouse</h3>
+    <div class="field"><label>Name</label><input type="text" id="wh-name"></div>
+    <div class="field"><label>Location</label><input type="text" id="wh-location"></div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('warehouse-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveWarehouse()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="movement-modal" style="display:none">
+  <div class="modal">
+    <h3>Record stock movement</h3>
+    <div class="field"><label>Product</label><select id="mv-product"></select></div>
+    <div class="field">
+      <label>Type</label>
+      <select id="mv-type">
+        <option value="in">Stock In (received / restocked)</option>
+        <option value="out">Stock Out (damaged, used, etc.)</option>
+        <option value="adjustment">Adjustment (set exact quantity)</option>
+      </select>
+    </div>
+    <div class="field"><label>Quantity</label><input type="number" id="mv-qty"></div>
+    <div class="field"><label>Note</label><input type="text" id="mv-note" placeholder="e.g. Delivery from supplier X"></div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('movement-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveMovement()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="stock-settings-modal" style="display:none">
+  <div class="modal" style="width:420px">
+    <h3>Stock settings</h3>
+    <label style="font-size:13.5px;display:flex;align-items:center;gap:8px;margin-bottom:8px">
+      <input type="checkbox" id="ss-block" style="width:auto"> Do not allow the sale of products with insufficient stock
+    </label>
+    <p style="font-size:12.5px;color:var(--muted);margin-bottom:16px">By enabling this, the system will block sales that would result in negative inventory.</p>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('stock-settings-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveStockSettings()">Ok · F2</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireLogin();
+enforceLicense();
+requireRoles(['admin', 'manager']);
+renderSidebar('stock.html');
+let products = [];
+
+document.querySelectorAll('.stk-tab').forEach(t => {
+  t.addEventListener('click', () => {
+    document.querySelectorAll('.stk-tab').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    document.querySelectorAll('.stk-panel').forEach(p => p.classList.remove('active'));
+    document.getElementById('stk-' + t.dataset.tab).classList.add('active');
+  });
+});
+
+function renderProductStock() {
+  const q = document.getElementById('prod-search').value.trim().toLowerCase();
+  const filtered = products.filter(p => !q || p.name.toLowerCase().includes(q));
+  document.getElementById('product-stock-table').innerHTML = filtered.map(p => `
+    <tr>
+      <td>${p.name}</td>
+      <td>${p.category}</td>
+      <td>${p.stock <= p.minStock ? `<span class="badge badge-danger">${p.stock} ${p.unit}</span>` : `${p.stock} ${p.unit}`}</td>
+      <td>${p.minStock} ${p.unit}</td>
+    </tr>
+  `).join('') || '<tr><td colspan="4" class="empty-state">No products yet.</td></tr>';
+}
+
+async function loadAll() {
+  await loadCurrency();
+  const [warehouses, movements, low, expiring, prods] = await Promise.all([
+    api('/stock/warehouses'), api('/stock/movements'), api('/products/low-stock'),
+    api('/products/expiring?days=30'), api('/products')
+  ]);
+  products = prods;
+
+  document.getElementById('warehouses-table').innerHTML = warehouses.map(w =>
+    `<tr><td>${w.name}</td><td>${w.location || '-'}</td></tr>`).join('') || '<tr><td colspan="2" class="empty-state">None yet</td></tr>';
+
+  document.getElementById('movements-table').innerHTML = movements.map(m => `
+    <tr>
+      <td>${new Date(m.createdAt).toLocaleString()}</td>
+      <td>${m.productName}</td>
+      <td><span class="badge ${m.type === 'in' ? 'badge-teal' : m.type === 'out' ? 'badge-danger' : 'badge-navy'}">${m.type}</span></td>
+      <td>${m.quantity}</td>
+      <td>${m.performedByName}</td>
+      <td>${m.note}</td>
+    </tr>`).join('') || '<tr><td colspan="6" class="empty-state">No movements yet</td></tr>';
+
+  let alertsHtml = '';
+  if (low.length) alertsHtml += low.map(p => `<p><span class="badge badge-danger">Low</span> ${p.name} - ${p.stock} ${p.unit} left</p>`).join('');
+  if (expiring.length) alertsHtml += expiring.map(p => `<p><span class="badge badge-gold">Expiring</span> ${p.name} - ${new Date(p.expiryDate).toLocaleDateString()}</p>`).join('');
+  document.getElementById('alerts').innerHTML = alertsHtml || '<p class="empty-state">Nothing to worry about right now.</p>';
+
+  document.getElementById('mv-product').innerHTML = products.map(p => `<option value="${p.id}">${p.name} (${p.stock} ${p.unit})</option>`).join('');
+  renderProductStock();
+}
+
+function openWarehouseModal() { document.getElementById('warehouse-modal').style.display = 'flex'; }
+function openMovementModal() { document.getElementById('movement-modal').style.display = 'flex'; }
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+async function saveWarehouse() {
+  try {
+    await api('/stock/warehouses', { method: 'POST', body: { name: document.getElementById('wh-name').value, location: document.getElementById('wh-location').value } });
+    toast('Warehouse added', 'success');
+    closeModal('warehouse-modal');
+    loadAll();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function saveMovement() {
+  try {
+    await api('/stock/movements', {
+      method: 'POST',
+      body: {
+        productId: document.getElementById('mv-product').value,
+        type: document.getElementById('mv-type').value,
+        quantity: document.getElementById('mv-qty').value,
+        note: document.getElementById('mv-note').value
+      }
+    });
+    toast('Stock updated', 'success');
+    closeModal('movement-modal');
+    loadAll();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+loadAll();
+
+async function openStockSettings() {
+  const settings = await api('/settings');
+  document.getElementById('ss-block').checked = !!settings.blockInsufficientStock;
+  document.getElementById('stock-settings-modal').style.display = 'flex';
+}
+async function saveStockSettings() {
+  try {
+    await api('/settings', { method: 'PUT', body: { blockInsufficientStock: document.getElementById('ss-block').checked } });
+    toast('Stock settings saved', 'success');
+    closeModal('stock-settings-modal');
+  } catch (err) { toast(err.message, 'error'); }
+}
+</script>
+</body>
+</html>

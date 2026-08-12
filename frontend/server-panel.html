@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Way Server</title>
+<link rel="stylesheet" href="css/style.css">
+<style>
+  body { background:var(--navy); }
+  .sp-shell { display:flex; height:100vh; }
+  .sp-nav { width:180px; background:var(--navy); flex:0 0 auto; padding:20px 10px; }
+  .sp-nav .item { display:flex; flex-direction:column; align-items:center; gap:6px; padding:12px 6px; border-radius:12px; color:rgba(255,255,255,.65); font-size:11.5px; font-weight:700; cursor:pointer; margin-bottom:4px; }
+  .sp-nav .item:hover { background:rgba(255,255,255,.06); color:#fff; }
+  .sp-nav .item.active { background:rgba(255,106,61,.18); color:#fff; }
+  .sp-nav .icon { font-size:20px; }
+  .sp-body { flex:1; background:#fff; padding:32px 34px; overflow-y:auto; }
+  .sp-panel { display:none; }
+  .sp-panel.active { display:block; }
+  .sp-foot { position:fixed; bottom:16px; left:16px; right:16px; display:flex; justify-content:flex-end; gap:8px; }
+</style>
+</head>
+<body>
+<div id="gate" class="login-wrap" style="position:fixed;inset:0;z-index:50">
+  <div class="login-card" style="width:320px">
+    <div class="brand" style="display:flex;justify-content:center;margin-bottom:18px"><img src="assets/logo.svg" style="height:36px"></div>
+    <h3 style="text-align:center;margin-bottom:14px">Way Server</h3>
+    <div class="field"><label>Admin username</label><input id="gate-user"></div>
+    <div class="field"><label>Password</label><input id="gate-pass" type="password"></div>
+    <button class="btn btn-primary btn-block" onclick="gateLogin()">Unlock</button>
+    <p id="gate-msg" style="font-size:12.5px;color:var(--danger);margin-top:10px;text-align:center"></p>
+  </div>
+</div>
+
+<div class="sp-shell">
+  <div class="sp-nav">
+    <div style="display:flex;align-items:center;gap:8px;color:#fff;font-weight:800;padding:6px 6px 20px"><img src="assets/logo.svg" style="height:24px"> Server</div>
+    <div class="item active" data-panel="overview"><span class="icon">🧭</span>Overview</div>
+    <div class="item" data-panel="backup"><span class="icon">💾</span>Backup</div>
+    <div class="item" data-panel="restore"><span class="icon">♻️</span>Restore</div>
+    <div class="item" data-panel="support"><span class="icon">🛟</span>Support</div>
+  </div>
+
+  <div class="sp-body">
+    <div class="sp-panel active" id="panel-overview">
+      <h2>Server overview</h2>
+      <p style="color:var(--muted);font-size:13.5px;margin-bottom:20px"><span id="status-dot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--teal);margin-right:6px"></span>Way Server is running.</p>
+      <div class="grid grid-2">
+        <div class="card"><div class="label" style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700">Business</div><div id="ov-business" style="font-weight:700;margin-top:4px">-</div></div>
+        <div class="card"><div class="label" style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700">Address on this machine</div><div id="ov-url" style="font-weight:700;margin-top:4px">-</div></div>
+        <div class="card"><div class="label" style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700">Plan</div><div id="ov-plan" style="font-weight:700;margin-top:4px">-</div></div>
+        <div class="card"><div class="label" style="font-size:11px;color:var(--muted);text-transform:uppercase;font-weight:700">Products / Customers / Sales</div><div id="ov-counts" style="font-weight:700;margin-top:4px">-</div></div>
+      </div>
+      <p style="font-size:12.5px;color:var(--muted);margin-top:16px">To let phones or other computers on the same WiFi connect, use the address above but replace <code>localhost</code> with this computer's local IP address.</p>
+    </div>
+
+    <div class="sp-panel" id="panel-backup">
+      <h2>Back up your data</h2>
+      <p style="color:var(--muted);font-size:13.5px;margin-bottom:18px">Downloads one file with everything - products, customers, sales, settings. Keep it somewhere safe (a USB drive, cloud storage, email to yourself).</p>
+      <button class="btn btn-primary" onclick="doBackup()">Download backup now</button>
+      <p style="font-size:12px;color:var(--muted);margin-top:14px">Note: this does not include uploaded product photos or your logo image - only the data itself.</p>
+    </div>
+
+    <div class="sp-panel" id="panel-restore">
+      <h2>Restore from a backup</h2>
+      <div style="background:#FDEDEE;border:1px solid #F5C6C8;padding:14px 16px;border-radius:12px;margin-bottom:18px;color:#A32227;font-size:13px">
+        This replaces everything currently on this device with what's in the backup file. This can't be undone.
+      </div>
+      <input type="file" id="restore-file" accept="application/json">
+      <br><br>
+      <button class="btn btn-danger" onclick="doRestore()">Restore this backup</button>
+      <p id="restore-msg" style="font-size:13px;margin-top:12px"></p>
+    </div>
+
+    <div class="sp-panel" id="panel-support">
+      <h2>Support</h2>
+      <div class="grid grid-2">
+        <div class="card"><h3 style="font-size:14px">Help center</h3><p style="font-size:13px;color:var(--muted)">Guides and answers to common questions.</p><a href="#" style="color:var(--gold-dark);font-weight:700;font-size:13px">help.wayposapp.com</a></div>
+        <div class="card"><h3 style="font-size:14px">Email support</h3><p style="font-size:13px;color:var(--muted)">For account or setup questions.</p><a href="#" style="color:var(--gold-dark);font-weight:700;font-size:13px">support@wayposapp.com</a></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+document.querySelectorAll('.sp-nav .item').forEach(el => {
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.sp-nav .item').forEach(x => x.classList.remove('active'));
+    el.classList.add('active');
+    document.querySelectorAll('.sp-panel').forEach(p => p.classList.remove('active'));
+    document.getElementById('panel-' + el.dataset.panel).classList.add('active');
+  });
+});
+
+// This window authenticates independently - it does NOT share the login
+// session with the Way Admin window (Electron windows keep their storage
+// separate, and Way POS clears sessions on close on purpose).
+async function gateLogin() {
+  const username = document.getElementById('gate-user').value.trim();
+  const password = document.getElementById('gate-pass').value;
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username, password })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Login failed');
+    if (data.user.role !== 'admin') throw new Error('Only the admin account can open Way Server.');
+    sessionStorage.setItem('waypos_token', data.token);
+    document.getElementById('gate').style.display = 'none';
+    loadOverview();
+  } catch (err) {
+    document.getElementById('gate-msg').textContent = err.message;
+  }
+}
+
+async function loadOverview() {
+  try {
+    const settings = await fetch('/api/settings').then(r => r.json());
+    document.getElementById('ov-business').textContent = settings.businessName || 'Not set up yet';
+    document.getElementById('ov-plan').textContent = (settings.plan || 'free').toUpperCase();
+    document.getElementById('ov-url').textContent = window.location.origin;
+
+    const token = sessionStorage.getItem('waypos_token');
+    const headers = { Authorization: 'Bearer ' + token };
+    const [products, customers, sales] = await Promise.all([
+      fetch('/api/products', { headers }).then(r => r.ok ? r.json() : []),
+      fetch('/api/customers', { headers }).then(r => r.ok ? r.json() : []),
+      fetch('/api/sales', { headers }).then(r => r.ok ? r.json() : [])
+    ]);
+    document.getElementById('ov-counts').textContent = `${products.length} / ${customers.length} / ${sales.length}`;
+  } catch {
+    document.getElementById('status-dot').style.background = 'var(--danger)';
+  }
+}
+
+async function doBackup() {
+  const token = sessionStorage.getItem('waypos_token');
+  const res = await fetch('/api/backup', { headers: { Authorization: 'Bearer ' + token } });
+  if (!res.ok) { toast('Backup failed', 'error'); return; }
+  const blob = await res.blob();
+  const cd = res.headers.get('Content-Disposition') || '';
+  const match = cd.match(/filename="(.+)"/);
+  const filename = match ? match[1] : 'waypos-backup.json';
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename; a.click();
+  URL.revokeObjectURL(url);
+  toast('Backup downloaded', 'success');
+}
+
+async function doRestore() {
+  const fileInput = document.getElementById('restore-file');
+  if (!fileInput.files[0]) { toast('Choose a backup file first', 'error'); return; }
+  if (!confirm('This replaces everything on this device with the backup file. Continue?')) return;
+  const token = sessionStorage.getItem('waypos_token');
+
+  const formData = new FormData();
+  formData.append('file', fileInput.files[0]);
+  const res = await fetch('/api/backup', { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: formData });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) { document.getElementById('restore-msg').textContent = data.error || 'Restore failed'; return; }
+  document.getElementById('restore-msg').textContent = data.message;
+  toast('Restored successfully', 'success');
+  loadOverview();
+}
+
+function toast(msg, type) {
+  const el = document.createElement('div');
+  el.className = 'toast' + (type === 'error' ? ' error' : type === 'success' ? ' success' : '');
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3500);
+}
+</script>
+</body>
+</html>

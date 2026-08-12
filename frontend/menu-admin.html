@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Online Catalog</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS"></div>
+    <nav id="sidebar-nav"></nav>
+    <div class="role-tag" id="role-tag"></div>
+  </div>
+  <div class="main">
+    <div class="topbar"><h1 id="catalog-heading">Online Catalog</h1></div>
+
+    <div class="grid grid-2" style="margin-bottom:16px">
+      <div class="card" id="qr-card" style="text-align:center">
+        <h3>QR code for customers</h3>
+        <p style="font-size:13px;color:var(--muted)">Print this at the counter or on tables/products. Customers scan it to browse and order from your catalog.</p>
+        <img id="qr-image" style="width:220px;height:220px;margin:10px auto" alt="Menu QR code">
+        <div class="row">
+          <button class="btn btn-outline btn-sm" onclick="printQr()">Print</button>
+          <button class="btn btn-secondary btn-sm" onclick="copyMenuLink()">Copy link</button>
+        </div>
+        <p style="font-size:11.5px;color:var(--muted);margin-top:8px" id="menu-link-text"></p>
+      </div>
+
+      <div class="card">
+        <h3>Menu photo (optional)</h3>
+        <p style="font-size:13px;color:var(--muted)">Upload a photo of your printed menu to show alongside your itemized list below.</p>
+        <input type="file" id="menu-image-file" accept="image/*">
+        <div><img id="menu-image-preview" src="" alt="" style="display:none;max-width:160px;margin-top:8px;border-radius:8px;border:1px solid var(--border)"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <div class="topbar" style="margin-bottom:10px"><h3>Menu items</h3><button class="btn btn-primary btn-sm" onclick="openItemModal()">+ Add item</button></div>
+      <table>
+        <thead><tr><th></th><th>Name</th><th>Category</th><th>Price</th><th>Available</th><th></th></tr></thead>
+        <tbody id="items-table"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h3>Incoming orders</h3>
+      <table>
+        <thead><tr><th>Order #</th><th>Table</th><th>Items</th><th>Total</th><th>Status</th><th></th></tr></thead>
+        <tbody id="orders-table"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="item-modal" style="display:none">
+  <div class="modal">
+    <h3 id="item-modal-title">Add menu item</h3>
+    <input type="hidden" id="item-edit-id">
+    <div class="field"><label>Name</label><input type="text" id="item-name"></div>
+    <div class="field"><label>Category</label><input type="text" id="item-category" placeholder="e.g. Starters, Main course, Drinks"></div>
+    <div class="field"><label>Description</label><input type="text" id="item-description"></div>
+    <div class="field"><label>Price</label><input type="number" id="item-price"></div>
+    <div class="field">
+      <label>Photo</label>
+      <input type="file" id="item-image-file" accept="image/*">
+      <input type="hidden" id="item-image-url">
+      <img id="item-image-preview" src="" alt="" style="display:none;max-width:90px;margin-top:8px;border-radius:8px">
+    </div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('item-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveItem()">Save</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireLogin();
+enforceLicense();
+requireRoles(['admin', 'manager']);
+renderSidebar('menu-admin.html');
+
+isRestaurantBusiness().then(isRestaurant => {
+  if (isRestaurant) {
+    document.getElementById('catalog-heading').textContent = 'Digital Menu';
+    document.title = 'Way POS - Digital Menu';
+  }
+});
+let menuItems = [];
+
+async function loadEverything() {
+  await loadCurrency();
+  const menuUrl = window.location.origin + '/menu.html';
+  document.getElementById('qr-image').src = 'https://api.qrserver.com/v1/create-qr-code/?size=260x260&data=' + encodeURIComponent(menuUrl);
+  document.getElementById('menu-link-text').textContent = menuUrl;
+
+  const settings = await api('/settings');
+  if (settings.menuImageUrl) {
+    document.getElementById('menu-image-preview').src = settings.menuImageUrl;
+    document.getElementById('menu-image-preview').style.display = 'block';
+  }
+
+  menuItems = await api('/menu/items');
+  document.getElementById('items-table').innerHTML = menuItems.map(i => `
+    <tr>
+      <td>${i.image ? `<img src="${i.image}" style="width:34px;height:34px;object-fit:cover;border-radius:6px">` : ''}</td>
+      <td>${i.name}</td><td>${i.category}</td><td>${fmtMoney(i.price)}</td>
+      <td>${i.available ? '<span class="badge badge-teal">Yes</span>' : '<span class="badge badge-danger">No</span>'}</td>
+      <td>
+        <button class="btn btn-outline btn-sm" onclick="editItem('${i.id}')">Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteItem('${i.id}')">Delete</button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" class="empty-state">No menu items yet.</td></tr>';
+
+  const orders = await api('/menu/orders');
+  document.getElementById('orders-table').innerHTML = orders.map(o => `
+    <tr>
+      <td>${o.orderNo}</td><td>${o.tableNumber || '-'}</td>
+      <td>${o.items.map(i => `${i.name} x${i.quantity}`).join(', ')}</td>
+      <td>${fmtMoney(o.total)}</td>
+      <td><span class="badge ${o.status === 'served' ? 'badge-teal' : o.status === 'cancelled' ? 'badge-danger' : 'badge-gold'}">${o.status}</span></td>
+      <td>
+        <select onchange="updateOrderStatus('${o.id}', this.value)">
+          ${['pending','preparing','ready','served','cancelled'].map(s => `<option value="${s}" ${o.status === s ? 'selected' : ''}>${s}</option>`).join('')}
+        </select>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="6" class="empty-state">No orders yet.</td></tr>';
+}
+
+function printQr() {
+  const win = window.open('', '_blank', 'width=350,height=420');
+  win.document.write(`<html><body style="text-align:center;font-family:sans-serif;padding:20px">
+    <h3>Scan to see our menu</h3>
+    <img src="${document.getElementById('qr-image').src}" style="width:260px"><script>window.print()<\/script>
+  </body></html>`);
+}
+
+async function copyMenuLink() {
+  const url = window.location.origin + '/menu.html';
+  try { await navigator.clipboard.writeText(url); toast('Link copied', 'success'); }
+  catch { toast(url, ''); }
+}
+
+document.getElementById('menu-image-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const formData = new FormData();
+  formData.append('image', file);
+  try {
+    const res = await fetch('/api/upload', { method: 'POST', headers: { 'Authorization': 'Bearer ' + getToken() }, body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    await api('/settings', { method: 'PUT', body: { menuImageUrl: data.url } });
+    document.getElementById('menu-image-preview').src = data.url;
+    document.getElementById('menu-image-preview').style.display = 'block';
+    toast('Menu photo updated', 'success');
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+function openItemModal() {
+  document.getElementById('item-modal-title').textContent = 'Add menu item';
+  document.getElementById('item-edit-id').value = '';
+  ['item-name','item-category','item-description','item-price'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('item-image-url').value = '';
+  document.getElementById('item-image-preview').style.display = 'none';
+  document.getElementById('item-modal').style.display = 'flex';
+}
+
+function editItem(id) {
+  const i = menuItems.find(m => m.id === id);
+  document.getElementById('item-modal-title').textContent = 'Edit menu item';
+  document.getElementById('item-edit-id').value = i.id;
+  document.getElementById('item-name').value = i.name;
+  document.getElementById('item-category').value = i.category;
+  document.getElementById('item-description').value = i.description;
+  document.getElementById('item-price').value = i.price;
+  document.getElementById('item-image-url').value = i.image || '';
+  if (i.image) { document.getElementById('item-image-preview').src = i.image; document.getElementById('item-image-preview').style.display = 'block'; }
+  document.getElementById('item-modal').style.display = 'flex';
+}
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+document.getElementById('item-image-file').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const formData = new FormData();
+  formData.append('image', file);
+  try {
+    const res = await fetch('/api/upload', { method: 'POST', headers: { 'Authorization': 'Bearer ' + getToken() }, body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    document.getElementById('item-image-url').value = data.url;
+    document.getElementById('item-image-preview').src = data.url;
+    document.getElementById('item-image-preview').style.display = 'block';
+  } catch (err) { toast(err.message, 'error'); }
+});
+
+async function saveItem() {
+  const id = document.getElementById('item-edit-id').value;
+  const payload = {
+    name: document.getElementById('item-name').value.trim(),
+    category: document.getElementById('item-category').value.trim() || 'Menu',
+    description: document.getElementById('item-description').value.trim(),
+    price: document.getElementById('item-price').value,
+    image: document.getElementById('item-image-url').value || null
+  };
+  if (!payload.name || !payload.price) { toast('Name and price are required', 'error'); return; }
+  try {
+    if (id) await api('/menu/items/' + id, { method: 'PUT', body: payload });
+    else await api('/menu/items', { method: 'POST', body: payload });
+    toast('Menu item saved', 'success');
+    closeModal('item-modal');
+    loadEverything();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function deleteItem(id) {
+  if (!confirm('Delete this menu item?')) return;
+  try { await api('/menu/items/' + id, { method: 'DELETE' }); loadEverything(); } catch (err) { toast(err.message, 'error'); }
+}
+
+async function updateOrderStatus(id, status) {
+  try { await api(`/menu/orders/${id}/status`, { method: 'PUT', body: { status } }); loadEverything(); } catch (err) { toast(err.message, 'error'); }
+}
+
+loadEverything();
+</script>
+</body>
+</html>

@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Quotations</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS"></div>
+    <nav id="sidebar-nav"></nav>
+    <div class="role-tag" id="role-tag"></div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <h1>Quotations</h1>
+      <button class="btn btn-primary" onclick="openQuoteModal()">+ New quote</button>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>Quote #</th><th>Customer</th><th>Total</th><th>Valid until</th><th>Status</th></tr></thead>
+        <tbody id="quotes-table"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="quote-modal" style="display:none">
+  <div class="modal">
+    <h3>New quotation</h3>
+    <div class="field"><label>Customer</label><select id="q-customer"><option value="">-- Not specified --</option></select></div>
+    <div id="quote-lines"></div>
+    <button class="btn btn-outline btn-sm" onclick="addQuoteLine()">+ Add item</button>
+    <div class="field" style="margin-top:14px"><label>Valid for (days)</label><input type="number" id="q-valid" value="7"></div>
+    <div class="field"><label>Notes</label><textarea id="q-notes" rows="2"></textarea></div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('quote-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveQuote()">Save quote</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireLogin();
+enforceLicense();
+renderSidebar('quotations.html');
+let products = [];
+
+async function loadQuotes() {
+  await loadCurrency();
+  const [quotes, customers] = await Promise.all([api('/quotations'), api('/customers')]);
+  document.getElementById('quotes-table').innerHTML = quotes.map(q => {
+    const customer = customers.find(c => c.id === q.customerId);
+    return `<tr>
+      <td>${q.quoteNo}</td><td>${customer ? customer.name : '-'}</td><td>${fmtMoney(q.total)}</td>
+      <td>${new Date(q.validUntil).toLocaleDateString()}</td>
+      <td><span class="badge ${q.status === 'open' ? 'badge-gold' : 'badge-teal'}">${q.status}</span></td>
+    </tr>`;
+  }).join('') || '<tr><td colspan="5" class="empty-state">No quotes yet.</td></tr>';
+}
+
+async function openQuoteModal() {
+  products = await api('/products');
+  const customers = await api('/customers');
+  document.getElementById('q-customer').innerHTML = '<option value="">-- Not specified --</option>' +
+    customers.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+  document.getElementById('quote-lines').innerHTML = '';
+  addQuoteLine();
+  document.getElementById('quote-modal').style.display = 'flex';
+}
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+function addQuoteLine() {
+  const div = document.createElement('div');
+  div.className = 'row';
+  div.innerHTML = `
+    <select class="q-product">${products.map(p => `<option value="${p.id}">${p.name} (${fmtMoney(p.sellPrice)})</option>`).join('')}</select>
+    <input type="number" class="q-qty" placeholder="Qty" value="1" style="max-width:90px">
+  `;
+  document.getElementById('quote-lines').appendChild(div);
+}
+
+async function saveQuote() {
+  const items = [...document.querySelectorAll('#quote-lines .row')].map(row => ({
+    productId: row.querySelector('.q-product').value,
+    quantity: Number(row.querySelector('.q-qty').value) || 1
+  }));
+  try {
+    await api('/quotations', { method: 'POST', body: {
+      customerId: document.getElementById('q-customer').value || null,
+      items, validDays: document.getElementById('q-valid').value,
+      notes: document.getElementById('q-notes').value
+    }});
+    toast('Quote saved', 'success');
+    closeModal('quote-modal');
+    loadQuotes();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+loadQuotes();
+</script>
+</body>
+</html>

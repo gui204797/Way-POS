@@ -1,0 +1,257 @@
+/* ============================================================
+   Way POS - Design tokens (Way brand)
+   Ink/Charcoal  -> structure (sidebar, headings)
+   Coral         -> money, action (primary buttons, active nav, prices)
+   Teal          -> growth, success, confirmations
+   Off-white     -> background
+   Danger        -> debt, low stock, errors
+   ============================================================ */
+:root {
+  --navy: #15171C;         /* structural dark (sidebar, headings) */
+  --navy-light: #23262E;
+  --gold: #FF6A3D;         /* Way coral - primary action color */
+  --gold-dark: #E8562F;
+  --teal: #22D3B8;
+  --teal-dark: #16B39C;
+  --cream: #FAFAFA;        /* app background */
+  --white: #FFFFFF;
+  --ink: #181A1F;
+  --muted: #6B7280;
+  --danger: #E5484D;
+  --border: #E7E8EC;
+  --radius: 14px;
+  --shadow: 0 2px 8px rgba(15,17,21,0.04), 0 8px 24px rgba(15,17,21,0.05);
+  --shadow-lift: 0 4px 14px rgba(15,17,21,0.06), 0 14px 34px rgba(15,17,21,0.08);
+  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  font-family: var(--font);
+  background: var(--cream);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+a { color: var(--teal-dark); }
+h1, h2, h3 { color: var(--ink); margin: 0 0 8px; letter-spacing: -0.01em; }
+button { font-family: inherit; cursor: pointer; }
+input, select, textarea { font-family: inherit; }
+::selection { background: rgba(255,106,61,0.22); }
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: #E3E4E8; border-radius: 10px; }
+::-webkit-scrollbar-thumb:hover { background: #D3D4DA; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* Layout shell */
+.app-shell { display: flex; min-height: 100vh; }
+.sidebar {
+  background: var(--navy);
+  color: var(--white);
+  width: 224px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 18px 12px;
+}
+.sidebar .brand { display: flex; align-items: center; gap: 10px; padding: 8px 10px 22px; }
+.sidebar .brand img { height: 30px; }
+.sidebar a {
+  color: rgba(255,255,255,0.72);
+  text-decoration: none;
+  padding: 10px 13px;
+  border-radius: 11px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-size: 13.5px;
+  font-weight: 600;
+  margin-bottom: 2px;
+  transition: background .12s ease, color .12s ease;
+}
+.nav-icon { width: 17px; height: 17px; flex: 0 0 auto; display: flex; opacity: .85; }
+.nav-icon svg { width: 100%; height: 100%; }
+.sidebar a:hover { background: rgba(255,255,255,0.07); color: #fff; }
+.sidebar a:hover .nav-icon { opacity: 1; }
+.sidebar a.active { background: rgba(255,106,61,0.18); color: #fff; font-weight: 700; box-shadow: inset 3px 0 0 var(--gold); }
+.sidebar a.active .nav-icon { opacity: 1; color: var(--gold); }
+.sidebar .role-tag {
+  margin-top: auto;
+  font-size: 12px;
+  padding: 12px 14px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 12px;
+  line-height: 1.6;
+}
+.sidebar .role-tag a { color: var(--gold); }
+.main { flex: 1; padding: 22px 28px; max-width: 100%; overflow-x: auto; }
+
+.topbar {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 20px; flex-wrap: wrap; gap: 10px;
+}
+.topbar h1 { font-size: 21px; font-weight: 800; }
+
+/* Cards */
+.card {
+  background: var(--white);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 18px;
+  border: 1px solid var(--border);
+  transition: box-shadow .18s ease;
+}
+.grid { display: grid; gap: 16px; }
+.grid-4 { grid-template-columns: repeat(4, 1fr); }
+.grid-3 { grid-template-columns: repeat(3, 1fr); }
+.grid-2 { grid-template-columns: repeat(2, 1fr); }
+
+.stat { padding: 18px; }
+.stat .label { font-size: 11.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; font-weight: 700; }
+.stat .value { font-size: 25px; font-weight: 800; color: var(--ink); margin-top: 5px; letter-spacing: -0.01em; }
+.stat.gold .value { color: var(--gold-dark); }
+.stat.teal .value { color: var(--teal-dark); }
+.stat.danger .value { color: var(--danger); }
+
+/* Buttons */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border: none; border-radius: 11px; padding: 11px 18px;
+  font-size: 13.5px; font-weight: 700; transition: transform .06s ease, opacity .15s ease, box-shadow .15s ease, background .15s ease;
+}
+.btn:active { transform: scale(0.97); }
+.btn-primary { background: var(--gold); color: #fff; box-shadow: 0 2px 8px rgba(255,106,61,0.28); }
+.btn-primary:hover { background: var(--gold-dark); box-shadow: 0 4px 14px rgba(255,106,61,0.34); }
+.btn-secondary { background: var(--navy); color: #fff; }
+.btn-secondary:hover { background: var(--navy-light); }
+.btn-teal { background: var(--teal); color: #fff; box-shadow: 0 2px 8px rgba(34,211,184,0.25); }
+.btn-teal:hover { background: var(--teal-dark); }
+.btn-outline { background: transparent; border: 1.5px solid var(--border); color: var(--ink); }
+.btn-outline:hover { border-color: #D8DAE0; background: #FAFAFB; }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-danger:hover { opacity: .9; }
+.btn-sm { padding: 7px 12px; font-size: 12px; }
+.btn-block { width: 100%; }
+.btn:disabled { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+.btn:focus-visible, .field input:focus-visible, .field select:focus-visible { outline: 2px solid rgba(255,106,61,0.45); outline-offset: 2px; }
+
+/* Forms */
+.field { margin-bottom: 14px; }
+.field label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.field input, .field select, .field textarea {
+  width: 100%; padding: 11px 13px; border-radius: 11px; border: 1.5px solid var(--border);
+  font-size: 14px; background: #fff; color: var(--ink); transition: border-color .12s ease, box-shadow .12s ease;
+}
+.field input:focus, .field select:focus, .field textarea:focus { outline: none; border-color: var(--gold); box-shadow: 0 0 0 3px rgba(255,106,61,0.10); }
+.field input:disabled, .field select:disabled { background: #F7F7F9; color: var(--muted); cursor: not-allowed; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; }
+.row > * { flex: 1; min-width: 140px; }
+
+/* Tables */
+table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+th { text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase; font-weight: 700; letter-spacing: .04em; padding: 10px; border-bottom: 1px solid var(--border); }
+td { padding: 11px 10px; border-bottom: 1px solid var(--border); }
+tr { transition: background .1s ease; }
+tr:hover td { background: #FAFAFB; }
+
+.badge { display: inline-block; padding: 3px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; letter-spacing: .01em; }
+.badge-gold { background: rgba(255,106,61,0.12); color: var(--gold-dark); }
+.badge-teal { background: rgba(34,211,184,0.14); color: var(--teal-dark); }
+.badge-danger { background: rgba(229,72,77,0.12); color: var(--danger); }
+.badge-navy { background: #EEEFF2; color: var(--ink); }
+
+.toast {
+  position: fixed; bottom: 20px; right: 20px; background: var(--navy); color: #fff;
+  padding: 14px 18px; border-radius: 12px; box-shadow: var(--shadow-lift);
+  z-index: 999; max-width: 320px; font-size: 13.5px;
+  animation: toast-in .2s ease;
+}
+@keyframes toast-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+.toast.error { background: var(--danger); }
+.toast.success { background: var(--teal-dark); }
+
+/* Login / signup screens */
+.login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--navy);
+  background-image: radial-gradient(circle at 20% 20%, var(--navy-light), var(--navy) 60%); }
+.login-card { background: #fff; border-radius: 20px; padding: 34px 30px; width: 360px; max-width: 92vw; box-shadow: 0 30px 70px rgba(0,0,0,0.4); }
+.login-card .brand { display: flex; justify-content: center; margin-bottom: 22px; }
+.login-hint { font-size: 12.5px; color: var(--muted); margin-top: 14px; text-align: center; }
+
+/* POS screen */
+.pos-layout { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; }
+.product-search { margin-bottom: 12px; }
+.product-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; max-height: 62vh; overflow-y: auto; }
+.product-tile {
+  background: #fff; border: 1.5px solid var(--border); border-radius: 13px; padding: 11px; text-align: left; cursor: pointer;
+}
+.product-tile:hover { border-color: var(--gold); }
+.product-tile .p-name { font-weight: 700; font-size: 13px; color: var(--ink); }
+.product-tile .p-price { color: var(--gold-dark); font-weight: 800; margin-top: 6px; }
+.product-tile .p-stock { font-size: 11px; color: var(--muted); }
+
+.cart { display: flex; flex-direction: column; height: 100%; }
+.cart-items { flex: 1; overflow-y: auto; max-height: 48vh; }
+.cart-line { display: flex; justify-content: space-between; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.cart-line .qty-controls button { width: 24px; height: 24px; border-radius: 7px; border: 1px solid var(--border); background: #fff; }
+.cart-total { display: flex; justify-content: space-between; font-size: 20px; font-weight: 800; color: var(--ink); padding: 14px 0; border-top: 2px solid var(--border); }
+
+.modal-backdrop { position: fixed; inset: 0; background: rgba(15,17,21,0.5); display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px; }
+.modal { background: #fff; border-radius: 18px; padding: 22px; width: 420px; max-width: 100%; max-height: 90vh; overflow-y: auto; }
+
+.receipt { font-family: 'Courier New', monospace; width: 300px; margin: 0 auto; font-size: 12.5px; }
+.receipt hr { border: none; border-top: 1px dashed #999; }
+.receipt .r-row { display: flex; justify-content: space-between; }
+
+.empty-state { text-align: center; padding: 46px 20px; color: var(--muted); font-size: 13.5px; }
+.empty-state::before {
+  content: "";
+  display: block;
+  width: 40px; height: 40px;
+  margin: 0 auto 12px;
+  border-radius: 12px;
+  background: #F1F1F3;
+}
+
+.app-shell, .login-wrap { animation: page-fade .22s ease; }
+@keyframes page-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* Responsive: tablets and phones */
+@media (max-width: 900px) {
+  .app-shell { flex-direction: column; }
+  .sidebar { width: 100%; flex-direction: row; overflow-x: auto; align-items: center; padding: 8px; }
+  .sidebar .brand { display: none; }
+  .sidebar a { white-space: nowrap; padding: 8px 12px; }
+  .sidebar .role-tag { display: none; }
+  .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr 1fr; }
+  .pos-layout { grid-template-columns: 1fr; }
+  .main { padding: 14px; }
+}
+@media (max-width: 520px) {
+  .grid-4, .grid-3, .grid-2 { grid-template-columns: 1fr; }
+  .login-card { padding: 26px 20px; }
+}
+
+@media print {
+  @page { margin: 6mm; }
+  body * { visibility: hidden; }
+  .receipt, .receipt * { visibility: visible; }
+  .receipt { position: absolute; top: 0; left: 0; }
+}
+
+/* ============================================================
+   Way POS wizard (signup) - additive styles, only used on signup.html
+   ============================================================ */
+.wiz-dots { display:flex; gap:6px; margin-bottom:22px; }
+.wiz-dots span { height:4px; flex:1; border-radius:3px; background: var(--border); }
+.wiz-dots span.done { background: var(--gold); }
+.wiz-step { display:none; }
+.wiz-step.active { display:block; }
+.type-grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:20px; }
+.type-opt { border:1.5px solid var(--border); border-radius:14px; padding:16px 14px; cursor:pointer; text-align:left; background:#fff; }
+.type-opt:hover { border-color:#D8DAE0; }
+.type-opt.sel { border-color: var(--gold); background: rgba(255,106,61,0.05); }
+.type-opt .ic { font-size:20px; margin-bottom:8px; }
+.type-opt span.label { font-size:13.5px; font-weight:700; color:var(--ink); display:block; }
+.wiz-actions { display:flex; align-items:center; justify-content:space-between; margin-top:6px; gap:10px; }
+.wiz-back { background:none; border:none; color:var(--muted); font-weight:700; font-size:13px; cursor:pointer; padding:10px 4px; }

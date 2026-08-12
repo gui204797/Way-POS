@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Sell</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS"></div>
+    <nav id="sidebar-nav"></nav>
+    <div class="role-tag" id="role-tag"></div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <h1>Point of Sale</h1>
+      <div class="row" style="max-width:480px">
+        <span id="shift-status" style="font-size:12.5px;color:var(--muted);align-self:center"></span>
+        <button class="btn btn-teal btn-sm" id="shift-btn" onclick="handleShiftClick()">Start shift</button>
+        <button class="btn btn-outline btn-sm" onclick="clearCart()">Clear cart</button>
+        <button class="btn btn-outline btn-sm" onclick="openSalesOptions()" title="Sales options">⚙️</button>
+      </div>
+    </div>
+
+    <div class="pos-layout">
+      <div>
+        <div class="card product-search">
+          <input type="text" id="scan-input" placeholder="Scan barcode or type product name, then press Enter" autofocus
+                 style="width:100%;padding:12px 14px;border-radius:8px;border:1.5px solid var(--border);font-size:15px">
+        </div>
+        <div id="shift-lock-banner" class="card" style="display:none;text-align:center;padding:30px;margin-bottom:12px;background:#FCEBD1">
+          <strong>Start your shift to begin selling</strong>
+          <p style="font-size:13px;color:var(--muted);margin:6px 0 12px">You need to open your till before you can add products or take payments.</p>
+          <button class="btn btn-primary" onclick="handleShiftClick()">Start shift</button>
+        </div>
+        <div class="product-grid card" id="product-grid"></div>
+      </div>
+
+      <div class="card cart">
+        <h3>Cart</h3>
+        <div class="cart-items" id="cart-items"><p class="empty-state">Cart is empty. Scan or tap a product to add it.</p></div>
+        <div class="cart-total"><span>Total</span><span id="cart-total">TZS 0</span></div>
+        <button class="btn btn-primary btn-block" onclick="openPaymentModal()" id="checkout-btn" disabled>Charge customer</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Payment modal -->
+<div class="modal-backdrop" id="payment-modal" style="display:none">
+  <div class="modal">
+    <h3>Complete sale</h3>
+    <div class="field">
+      <label>Payment method</label>
+      <select id="payment-method">
+        <option value="cash">Cash</option>
+        <option value="mpesa">M-Pesa</option>
+        <option value="tigopesa">Tigo Pesa</option>
+        <option value="airtelmoney">Airtel Money</option>
+        <option value="halopesa">HaloPesa</option>
+        <option value="bank">Bank Transfer</option>
+        <option value="card">Card</option>
+        <option value="debt">Debt / Pay Later (needs a customer)</option>
+      </select>
+    </div>
+    <div class="field" id="account-field">
+      <label>Which account/number did the customer pay?</label>
+      <select id="account-select"><option value="">-- Select account --</option></select>
+    </div>
+    <div class="field" id="reference-field">
+      <label>Transaction reference (optional)</label>
+      <input type="text" id="payment-reference" placeholder="e.g. M-Pesa confirmation code">
+    </div>
+    <div class="field" id="customer-field">
+      <label>Customer (required for Debt)</label>
+      <select id="customer-select"><option value="">-- Walk-in customer --</option></select>
+    </div>
+    <div class="field" id="salesperson-field" style="display:none">
+      <label>Salesperson</label>
+      <select id="salesperson-select"><option value="">-- Select --</option></select>
+    </div>
+    <div class="field">
+      <label>Amount received from customer</label>
+      <input type="number" id="amount-paid" placeholder="Defaults to full total" oninput="updateChangeDue()">
+      <div id="change-due" style="margin-top:8px;font-weight:700;font-size:15px"></div>
+    </div>
+    <label style="font-size:13px;display:flex;align-items:center;gap:8px;margin-bottom:14px">
+      <input type="checkbox" id="delivery-check" style="width:auto"> This sale needs delivery
+    </label>
+    <div id="delivery-fields" style="display:none">
+      <div class="field"><label>Delivery address</label><input type="text" id="delivery-address"></div>
+      <div class="field"><label>Delivery fee</label><input type="number" id="delivery-fee" value="0"></div>
+    </div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('payment-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="completeSale()">Confirm sale</button>
+    </div>
+  </div>
+</div>
+
+<!-- Receipt (hidden, shown only for printing) -->
+<div id="receipt-container" style="visibility:hidden;height:0;overflow:hidden"></div>
+
+<div class="modal-backdrop" id="shift-modal" style="display:none">
+  <div class="modal" style="width:320px">
+    <h3 id="shift-modal-title">Start your shift</h3>
+    <div class="field" id="shift-opening-field">
+      <label>Opening cash in the drawer</label>
+      <input type="number" id="shift-opening-cash" placeholder="0">
+    </div>
+    <div class="field" id="shift-closing-field" style="display:none">
+      <label>Cash counted in the drawer now</label>
+      <input type="number" id="shift-closing-cash" placeholder="0">
+    </div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('shift-modal')">Cancel</button>
+      <button class="btn btn-primary" id="shift-confirm-btn" onclick="confirmShiftOpen()">Start shift</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="sales-options-modal" style="display:none">
+  <div class="modal" style="width:560px">
+    <h3>Sales options</h3>
+
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:6px"><input type="checkbox" id="so-reqsales" style="width:auto"> Require a salesperson to register sales</label>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 14px">Adds a salesperson picker to checkout and won't let a sale complete without one selected.</p>
+
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:6px"><input type="checkbox" id="so-printauto" style="width:auto"> Print receipt automatically after each sale</label>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 14px">Opens the print dialog right after checkout instead of waiting for a manual click.</p>
+
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:14px"><input type="checkbox" id="so-dupcodes" style="width:auto"> Allow more than one product with the same code</label>
+
+    <label style="font-size:13.5px;display:flex;gap:8px;margin-bottom:14px"><input type="checkbox" id="so-blockstock" style="width:auto"> Do not allow selling with insufficient stock</label>
+    <p style="font-size:12px;color:var(--muted);margin:-10px 0 14px">Shared with the same setting on Products and Stock — changing it here changes it everywhere.</p>
+
+    <div class="row" style="align-items:flex-end;margin-bottom:6px">
+      <div class="field"><label>Default commission %</label><input type="number" id="so-commpct" value="0"></div>
+      <div class="field"><label>Applies to</label><select id="so-commbase"><option value="sellPrice">Sale price</option><option value="costPrice">Cost price</option></select></div>
+    </div>
+    <p style="font-size:12px;color:var(--muted);margin:0 0 14px">Used when a product doesn't have its own commission % set in Product options. Captured on every sale now, ready for a commission report.</p>
+
+    <div class="field" style="max-width:200px"><label>Max change allowed</label><input type="number" id="so-maxchange" value="0"></div>
+    <div class="field"><label>Store address</label><input type="text" id="so-address" placeholder="Street, city"></div>
+    <p style="font-size:12px;color:var(--muted);margin:-10px 0 16px">Same address shown in Settings — used for delivery routing.</p>
+
+    <details style="margin-bottom:16px">
+      <summary style="font-size:13px;font-weight:700;cursor:pointer;color:var(--muted)">Hardware settings (scale &amp; cash drawer) - saved for when hardware integration is added</summary>
+      <div style="padding-top:12px">
+        <label style="font-size:13px;display:flex;gap:8px;margin-bottom:10px"><input type="checkbox" id="so-scalebarcode" style="width:auto"> Scan barcodes generated by a precision scale</label>
+        <label style="font-size:13px;display:flex;gap:8px;margin-bottom:10px"><input type="checkbox" id="so-directscale" style="width:auto"> Enable direct communication with scales in the cash register</label>
+        <div class="field"><label>Cash drawer open command</label><input type="text" id="so-drawercmd" placeholder="#27,#118,#140"></div>
+      </div>
+    </details>
+
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('sales-options-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveSalesOptions()">Save · F2</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireLogin();
+enforceLicense();
+renderSidebar('pos.html');
+
+let products = [];
+let cart = []; // {productId, name, price, quantity, stock}
+
+async function loadProducts() {
+  try {
+    await loadCurrency();
+    products = await api('/products');
+    renderGrid(products);
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+function renderGrid(list) {
+  const grid = document.getElementById('product-grid');
+  if (!list.length) { grid.innerHTML = '<p class="empty-state">No products yet. Add some in Products.</p>'; return; }
+  grid.innerHTML = list.map(p => `
+    <button class="product-tile" onclick="addToCart('${p.id}')" ${p.stock <= 0 ? 'disabled title="Out of stock"' : ''}>
+      ${p.image ? `<img src="${p.image}" style="width:100%;height:70px;object-fit:cover;border-radius:6px;margin-bottom:6px">` : ''}
+      <div class="p-name">${p.name}</div>
+      <div class="p-price">${fmtMoney(p.sellPrice)}</div>
+      <div class="p-stock">${p.stock} ${p.unit} in stock</div>
+    </button>
+  `).join('');
+}
+
+function addToCart(productId) {
+  if (!currentShift) { toast('Start your shift before making sales.', 'error'); return; }
+  const p = products.find(x => x.id === productId);
+  if (!p || p.stock <= 0) return;
+  const line = cart.find(c => c.productId === productId);
+  if (line) {
+    if (line.quantity < p.stock) line.quantity++;
+    else toast('No more stock available for ' + p.name, 'error');
+  } else {
+    cart.push({ productId: p.id, name: p.name, price: p.sellPrice, quantity: 1, stock: p.stock });
+  }
+  renderCart();
+}
+
+function changeQty(productId, delta) {
+  const line = cart.find(c => c.productId === productId);
+  if (!line) return;
+  line.quantity += delta;
+  if (line.quantity <= 0) cart = cart.filter(c => c.productId !== productId);
+  else if (line.quantity > line.stock) { toast('Not enough stock', 'error'); line.quantity = line.stock; }
+  renderCart();
+}
+
+function clearCart() { cart = []; renderCart(); }
+
+function renderCart() {
+  const box = document.getElementById('cart-items');
+  const totalEl = document.getElementById('cart-total');
+  const checkoutBtn = document.getElementById('checkout-btn');
+  if (!cart.length) {
+    box.innerHTML = '<p class="empty-state">Cart is empty. Scan or tap a product to add it.</p>';
+    totalEl.textContent = fmtMoney(0);
+    checkoutBtn.disabled = true;
+    return;
+  }
+  box.innerHTML = cart.map(c => `
+    <div class="cart-line">
+      <div>${c.name}<br><span style="color:var(--muted);font-size:12px">${fmtMoney(c.price)} each</span></div>
+      <div class="qty-controls" style="display:flex;align-items:center;gap:6px">
+        <button onclick="changeQty('${c.productId}',-1)">-</button>
+        <span>${c.quantity}</span>
+        <button onclick="changeQty('${c.productId}',1)">+</button>
+      </div>
+      <strong>${fmtMoney(c.price * c.quantity)}</strong>
+    </div>
+  `).join('');
+  const total = cart.reduce((s, c) => s + c.price * c.quantity, 0);
+  totalEl.textContent = fmtMoney(total);
+  checkoutBtn.disabled = false;
+}
+
+// Barcode scanner (or manual search) - scanners act like a keyboard typing fast + Enter
+document.getElementById('scan-input').addEventListener('keydown', async (e) => {
+  if (e.key !== 'Enter') return;
+  if (!currentShift) { toast('Start your shift before making sales.', 'error'); return; }
+  const value = e.target.value.trim();
+  e.target.value = '';
+  if (!value) return;
+
+  const byBarcode = products.find(p => p.barcode === value);
+  if (byBarcode) { addToCart(byBarcode.id); return; }
+
+  const matches = products.filter(p => p.name.toLowerCase().includes(value.toLowerCase()));
+  if (matches.length === 1) addToCart(matches[0].id);
+  else if (matches.length > 1) renderGrid(matches);
+  else toast('No product found for "' + value + '"', 'error');
+});
+
+let cachedSalesOptions = null;
+async function openPaymentModal() {
+  try {
+    const customers = await api('/customers');
+    const select = document.getElementById('customer-select');
+    select.innerHTML = '<option value="">-- Walk-in customer --</option>' +
+      customers.map(c => `<option value="${c.id}">${c.name} ${c.debt ? '(owes ' + fmtMoney(c.debt) + ')' : ''}</option>`).join('');
+  } catch {}
+  await refreshAccountOptions();
+
+  if (!cachedSalesOptions) {
+    try { cachedSalesOptions = (await api('/settings')).salesOptions || {}; } catch { cachedSalesOptions = {}; }
+  }
+  const spField = document.getElementById('salesperson-field');
+  if (cachedSalesOptions.requireSalesperson) {
+    try {
+      const staff = await api('/users/active-staff');
+      document.getElementById('salesperson-select').innerHTML = '<option value="">-- Select --</option>' +
+        staff.map(s => `<option value="${s.id}">${s.name}</option>`).join('');
+      spField.style.display = 'block';
+    } catch { spField.style.display = 'none'; }
+  } else {
+    spField.style.display = 'none';
+  }
+
+  document.getElementById('amount-paid').value = '';
+  document.getElementById('change-due').innerHTML = '';
+  document.getElementById('payment-modal').style.display = 'flex';
+}
+
+function updateChangeDue() {
+  const total = cart.reduce((s, c) => s + c.price * c.quantity, 0);
+  const paidInput = document.getElementById('amount-paid').value;
+  const el = document.getElementById('change-due');
+  if (!paidInput) { el.innerHTML = ''; return; }
+  const paid = Number(paidInput);
+  const diff = paid - total;
+  if (diff > 0) {
+    el.innerHTML = `<span style="color:var(--teal-dark)">Change to give back: ${fmtMoney(diff)}</span>`;
+  } else if (diff < 0) {
+    el.innerHTML = `<span style="color:var(--danger)">Still owing: ${fmtMoney(Math.abs(diff))}</span>`;
+  } else {
+    el.innerHTML = `<span style="color:var(--muted)">Exact amount - no change due</span>`;
+  }
+}
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+async function refreshAccountOptions() {
+  const method = document.getElementById('payment-method').value;
+  const accountField = document.getElementById('account-field');
+  if (method === 'cash' || method === 'card' || method === 'debt') {
+    accountField.style.display = 'none';
+    return;
+  }
+  accountField.style.display = 'block';
+  try {
+    const accounts = await api('/settings/payment-accounts');
+    const matches = accounts.filter(a => a.network === method);
+    document.getElementById('account-select').innerHTML = matches.length
+      ? matches.map(a => `<option value="${a.id}">${a.label} (${a.accountNumber})</option>`).join('')
+      : '<option value="">No account set up for this network yet - add one in Settings</option>';
+  } catch {}
+}
+document.getElementById('payment-method').addEventListener('change', refreshAccountOptions);
+
+document.getElementById('delivery-check').addEventListener('change', (e) => {
+  document.getElementById('delivery-fields').style.display = e.target.checked ? 'block' : 'none';
+});
+
+async function completeSale() {
+  const paymentMethod = document.getElementById('payment-method').value;
+  const paymentReference = document.getElementById('payment-reference').value;
+  const accountId = document.getElementById('account-select').value || null;
+  const customerId = document.getElementById('customer-select').value || null;
+  const salespersonId = document.getElementById('salesperson-select').value || null;
+  const amountPaidInput = document.getElementById('amount-paid').value;
+  const deliveryOn = document.getElementById('delivery-check').checked;
+  const total = cart.reduce((s, c) => s + c.price * c.quantity, 0);
+
+  if (cachedSalesOptions?.requireSalesperson && !salespersonId) {
+    toast('Select a salesperson before completing this sale', 'error');
+    return;
+  }
+  // Cash received can exceed the total (change given back) - but what's "paid toward the
+  // sale" for accounting purposes never exceeds the total, or it would look like negative debt.
+  const amountPaid = amountPaidInput ? Math.min(Number(amountPaidInput), total) : undefined;
+
+  const body = {
+    items: cart.map(c => ({ productId: c.productId, quantity: c.quantity })),
+    paymentMethod, paymentReference, accountId, customerId, salespersonId,
+    amountPaid,
+    delivery: deliveryOn ? {
+      address: document.getElementById('delivery-address').value,
+      fee: document.getElementById('delivery-fee').value
+    } : undefined
+  };
+
+  try {
+    const sale = await api('/sales', { method: 'POST', body });
+    toast('Sale completed: ' + sale.receiptNo, 'success');
+    closeModal('payment-modal');
+    await printReceipt(sale, amountPaidInput ? Number(amountPaidInput) : total);
+    if (cachedSalesOptions?.printReceiptAutomatically) {
+      setTimeout(() => window.print(), 300);
+    }
+    clearCart();
+    loadProducts();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function printReceipt(sale, cashReceived) {
+  const settings = await api('/settings').catch(() => ({ businessName: 'Way POS', receiptFooter: '' }));
+  const lines = sale.items.map(i => `
+    <div class="r-row"><span>${i.name} x${i.quantity}</span><span>${fmtMoney(i.total)}</span></div>
+  `).join('');
+  const change = cashReceived != null ? cashReceived - sale.total : 0;
+  document.getElementById('receipt-container').innerHTML = `
+    <div class="receipt">
+      <div style="text-align:center">
+        ${settings.logoUrl ? `<img src="${settings.logoUrl}" style="max-width:90px;max-height:90px;margin-bottom:6px"><br>` : ''}
+        <strong>${settings.businessName}</strong><br>Receipt: ${sale.receiptNo}<br>${new Date(sale.createdAt).toLocaleString()}
+      </div>
+      <hr>${lines}<hr>
+      <div class="r-row"><strong>TOTAL</strong><strong>${fmtMoney(sale.total)}</strong></div>
+      <div class="r-row"><span>Cash received</span><span>${fmtMoney(cashReceived != null ? cashReceived : sale.amountPaid)}</span></div>
+      ${change > 0 ? `<div class="r-row"><span>Change given</span><span>${fmtMoney(change)}</span></div>` : ''}
+      ${sale.balance > 0 ? `<div class="r-row"><span>Balance owing</span><span>${fmtMoney(sale.balance)}</span></div>` : ''}
+      <div class="r-row"><span>Payment</span><span>${sale.paymentMethod}</span></div>
+      <hr>
+      <div style="text-align:center">${settings.receiptFooter || ''}</div>
+      <div style="text-align:center;margin-top:10px;font-size:10.5px;color:#888">Powered by waypos.com</div>
+    </div>`;
+
+  // Browsers print the page <title> and URL as a header/footer by default. Swapping the
+  // title to just the business name (and restoring it after) keeps that line meaningful
+  // instead of showing "Way POS - Sell" and a localhost address.
+  const originalTitle = document.title;
+  document.title = settings.businessName || 'Receipt';
+  window.onafterprint = () => { document.title = originalTitle; };
+  setTimeout(() => window.print(), 200);
+}
+
+let currentShift = null;
+
+async function refreshShiftStatus() {
+  try {
+    currentShift = await api('/shifts/current');
+    const statusEl = document.getElementById('shift-status');
+    const btn = document.getElementById('shift-btn');
+    const banner = document.getElementById('shift-lock-banner');
+    const grid = document.getElementById('product-grid');
+    const scanInput = document.getElementById('scan-input');
+    if (currentShift) {
+      statusEl.textContent = 'Shift started ' + new Date(currentShift.openedAt).toLocaleTimeString();
+      btn.textContent = 'End shift';
+      btn.className = 'btn btn-danger btn-sm';
+      banner.style.display = 'none';
+      grid.style.display = 'grid';
+      scanInput.disabled = false;
+    } else {
+      statusEl.textContent = 'No shift started';
+      btn.textContent = 'Start shift';
+      btn.className = 'btn btn-teal btn-sm';
+      banner.style.display = 'block';
+      grid.style.display = 'none';
+      scanInput.disabled = true;
+    }
+  } catch (err) { /* non-critical */ }
+}
+
+function handleShiftClick() {
+  if (currentShift) {
+    document.getElementById('shift-modal-title').textContent = 'End your shift';
+    document.getElementById('shift-opening-field').style.display = 'none';
+    document.getElementById('shift-closing-field').style.display = 'block';
+    document.getElementById('shift-confirm-btn').textContent = 'End shift';
+    document.getElementById('shift-confirm-btn').setAttribute('onclick', 'confirmShiftClose()');
+  } else {
+    document.getElementById('shift-modal-title').textContent = 'Start your shift';
+    document.getElementById('shift-opening-field').style.display = 'block';
+    document.getElementById('shift-closing-field').style.display = 'none';
+    document.getElementById('shift-confirm-btn').textContent = 'Start shift';
+    document.getElementById('shift-confirm-btn').setAttribute('onclick', 'confirmShiftOpen()');
+  }
+  document.getElementById('shift-modal').style.display = 'flex';
+}
+
+async function confirmShiftOpen() {
+  try {
+    await api('/shifts/open', { method: 'POST', body: { openingCash: document.getElementById('shift-opening-cash').value } });
+    toast('Shift started', 'success');
+    closeModal('shift-modal');
+    refreshShiftStatus();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function confirmShiftClose() {
+  try {
+    const result = await api('/shifts/close', { method: 'POST', body: { closingCash: document.getElementById('shift-closing-cash').value } });
+    const msg = result.variance === 0 ? 'Drawer matches exactly.' :
+      (result.variance > 0 ? `Drawer has ${fmtMoney(result.variance)} more than expected.` : `Drawer is short by ${fmtMoney(Math.abs(result.variance))}.`);
+    toast('Shift ended. ' + msg, result.variance < 0 ? 'error' : 'success');
+    closeModal('shift-modal');
+    refreshShiftStatus();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+loadProducts();
+refreshShiftStatus();
+
+// ---- sales options (gear icon) ----
+async function openSalesOptions() {
+  const settings = await api('/settings');
+  const so = settings.salesOptions || {};
+  const po = settings.productOptions || {};
+  document.getElementById('so-reqsales').checked = !!so.requireSalesperson;
+  document.getElementById('so-printauto').checked = !!so.printReceiptAutomatically;
+  document.getElementById('so-dupcodes').checked = !!po.allowDuplicateCodes;
+  document.getElementById('so-blockstock').checked = !!settings.blockInsufficientStock;
+  document.getElementById('so-commpct').value = so.defaultCommissionPct || 0;
+  document.getElementById('so-commbase').value = so.defaultCommissionBase || 'sellPrice';
+  document.getElementById('so-maxchange').value = so.maxChangeAllowed || 0;
+  document.getElementById('so-address').value = settings.businessAddress || '';
+  document.getElementById('so-scalebarcode').checked = !!so.scaleBarcodeEnabled;
+  document.getElementById('so-directscale').checked = !!so.directScaleCommEnabled;
+  document.getElementById('so-drawercmd').value = so.cashDrawerCommand || '#27,#118,#140';
+  document.getElementById('sales-options-modal').style.display = 'flex';
+}
+
+async function saveSalesOptions() {
+  try {
+    await api('/settings', { method: 'PUT', body: {
+      blockInsufficientStock: document.getElementById('so-blockstock').checked,
+      businessAddress: document.getElementById('so-address').value,
+      productOptions: { allowDuplicateCodes: document.getElementById('so-dupcodes').checked },
+      salesOptions: {
+        requireSalesperson: document.getElementById('so-reqsales').checked,
+        printReceiptAutomatically: document.getElementById('so-printauto').checked,
+        defaultCommissionPct: Number(document.getElementById('so-commpct').value) || 0,
+        defaultCommissionBase: document.getElementById('so-commbase').value,
+        maxChangeAllowed: Number(document.getElementById('so-maxchange').value) || 0,
+        scaleBarcodeEnabled: document.getElementById('so-scalebarcode').checked,
+        directScaleCommEnabled: document.getElementById('so-directscale').checked,
+        cashDrawerCommand: document.getElementById('so-drawercmd').value
+      }
+    }});
+    cachedSalesOptions = null; // force a fresh read next checkout
+    toast('Sales options saved', 'success');
+    closeModal('sales-options-modal');
+  } catch (err) { toast(err.message, 'error'); }
+}
+</script>
+</body>
+</html>

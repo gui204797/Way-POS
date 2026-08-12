@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Reports</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+<style>
+  .rpt-layout { display:flex; gap:18px; align-items:flex-start; }
+  .rpt-nav { width:220px; flex:0 0 auto; }
+  .rpt-nav h4 { font-size:11px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); margin:16px 0 6px; }
+  .rpt-nav h4:first-child { margin-top:0; }
+  .rpt-item { padding:7px 10px; font-size:13px; font-weight:600; color:var(--ink); border-radius:9px; cursor:pointer; }
+  .rpt-item:hover { background:#F1F1F3; }
+  .rpt-item.active { background:rgba(255,106,61,0.12); color:var(--gold-dark); }
+  .rpt-detail { flex:1; min-width:0; }
+</style>
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS"></div>
+    <nav id="sidebar-nav"></nav>
+    <div class="role-tag" id="role-tag"></div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <h1 id="rpt-title">Reports</h1>
+      <button class="btn btn-danger btn-sm" id="clear-history-btn" onclick="clearHistory()" style="display:none">Clear all sales history</button>
+    </div>
+
+    <div class="rpt-layout">
+      <div class="rpt-nav" id="rpt-nav"></div>
+      <div class="rpt-detail card" id="rpt-detail"></div>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireLogin();
+enforceLicense();
+requireRoles(['admin', 'manager']);
+renderSidebar('reports.html');
+
+if (getUser()?.role === 'admin') document.getElementById('clear-history-btn').style.display = 'inline-flex';
+
+async function clearHistory() {
+  if (!confirm('This will PERMANENTLY delete all sales history. This cannot be undone. Continue?')) return;
+  if (!confirm('Are you absolutely sure? Type OK again to confirm.')) return;
+  try {
+    await api('/sales/all', { method: 'DELETE' });
+    toast('All sales history cleared', 'success');
+    loadReport(currentKey);
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+const groups = [
+  { heading: 'Overview', items: [
+    { key: 'summary', label: 'Summary' }
+  ]},
+  { heading: 'Sales', items: [
+    { key: 'history', label: 'Sales history' },
+    { key: 'payment-methods', label: 'Payment methods' },
+    { key: 'top-products', label: 'By product' },
+    { key: 'by-category', label: 'By category' },
+    { key: 'by-salesperson', label: 'By salesperson' },
+    { key: 'by-customer', label: 'By customer' }
+  ]},
+  { heading: 'Stock', items: [
+    { key: 'low-stock', label: 'Low stock' },
+    { key: 'expiring', label: 'Expiring soon' },
+    { key: 'movements', label: 'Product movements' }
+  ]},
+  { heading: 'Suppliers', items: [
+    { key: 'purchases-by-supplier', label: 'Purchases by supplier' }
+  ]},
+  { heading: 'Customers', items: [
+    { key: 'debtors', label: 'Customers who owe' },
+    { key: 'sales-ranking', label: 'Sales ranking' }
+  ]}
+];
+
+let currentKey = 'summary';
+const navEl = document.getElementById('rpt-nav');
+navEl.innerHTML = groups.map(g => `
+  <h4>${g.heading}</h4>
+  ${g.items.map(i => `<div class="rpt-item" data-key="${i.key}">${i.label}</div>`).join('')}
+`).join('');
+
+navEl.querySelectorAll('.rpt-item').forEach(el => {
+  el.addEventListener('click', () => loadReport(el.dataset.key));
+});
+
+function money(n) { return fmtMoney(n || 0); }
+
+async function loadReport(key) {
+  currentKey = key;
+  navEl.querySelectorAll('.rpt-item').forEach(el => el.classList.toggle('active', el.dataset.key === key));
+  const item = groups.flatMap(g => g.items).find(i => i.key === key);
+  document.getElementById('rpt-title').textContent = item ? item.label : 'Reports';
+  const detail = document.getElementById('rpt-detail');
+  detail.innerHTML = '<p class="empty-state">Loading...</p>';
+
+  try {
+    if (key === 'summary') {
+      const s = await api('/reports/summary');
+      detail.innerHTML = `
+        <div class="grid grid-4">
+          <div class="stat"><div class="label">Sales</div><div class="value">${s.salesCount}</div></div>
+          <div class="stat gold"><div class="label">Total sales</div><div class="value">${money(s.totalSales)}</div></div>
+          <div class="stat teal"><div class="label">Received</div><div class="value">${money(s.totalReceived)}</div></div>
+          <div class="stat danger"><div class="label">Outstanding debt</div><div class="value">${money(s.outstanding)}</div></div>
+          <div class="stat"><div class="label">Gross profit</div><div class="value">${money(s.profit)}</div></div>
+          <div class="stat"><div class="label">Other expenses</div><div class="value">${money(s.otherExpenses)}</div></div>
+          <div class="stat teal"><div class="label">Net profit</div><div class="value">${money(s.netProfit)}</div></div>
+          <div class="stat"><div class="label">Stock value (cost)</div><div class="value">${money(s.stockValue)}</div></div>
+        </div>`;
+    }
+
+    else if (key === 'history') {
+      const sales = await api('/sales');
+      detail.innerHTML = `<table><thead><tr><th>Receipt</th><th>Date</th><th>Cashier</th><th>Total</th><th>Payment</th></tr></thead><tbody>${
+        sales.slice(0, 50).map(s => `<tr><td>${s.receiptNo}</td><td>${new Date(s.createdAt).toLocaleString()}</td><td>${s.cashierName}</td><td>${money(s.total)}</td><td style="text-transform:capitalize">${s.paymentMethod.replace(/_/g,' ')}</td></tr>`).join('')
+        || '<tr><td colspan="5" class="empty-state">No sales yet.</td></tr>'
+      }</tbody></table>`;
+    }
+
+    else if (key === 'payment-methods') {
+      const s = await api('/reports/summary');
+      const rows = Object.entries(s.byMethod || {});
+      detail.innerHTML = `<table><thead><tr><th>Method</th><th>Total</th></tr></thead><tbody>${
+        rows.map(([m, t]) => `<tr><td style="text-transform:capitalize">${m.replace(/_/g,' ')}</td><td>${money(t)}</td></tr>`).join('')
+        || '<tr><td colspan="2" class="empty-state">No sales yet.</td></tr>'
+      }</tbody></table>`;
+    }
+
+    else if (key === 'top-products') {
+      const rows = await api('/reports/top-products');
+      detail.innerHTML = `<table><thead><tr><th>Product</th><th>Quantity sold</th><th>Revenue</th></tr></thead><tbody>${
+        rows.map(r => `<tr><td>${r.name}</td><td>${r.quantity}</td><td>${money(r.revenue)}</td></tr>`).join('')
+        || '<tr><td colspan="3" class="empty-state">No sales yet.</td></tr>'
+      }</tbody></table>`;
+    }
+
+    else if (key === 'by-category') {
+      const rows = await api('/reports/by-category');
+      detail.innerHTML = `<table><thead><tr><th>Category</th><th>Quantity sold</th><th>Revenue</th></tr></thead><tbody>${
+        rows.map(r => `<tr><td>${r.category}</td><td>${r.quantity}</td><td>${money(r.revenue)}</td></tr>`).join('')
+        || '<tr><td colspan="3" class="empty-state">No sales yet.</td></tr>'
+      }</tbody></table>`;
+    }
+
+    else if (key === 'by-salesperson') {
+      const rows = await api('/reports/cashier-performance');
+      detail.innerHTML = `<table><thead><tr><th>Cashier</th><th>Sales made</th><th>Total revenue</th></tr></thead><tbody>${
+        rows.map(r => `<tr><td>${r.name}</td><td>${r.sales}</td><td>${money(r.total)}</td></tr>`).join('')
+        || '<tr><td colspan="3" class="empty-state">No data yet.</td></tr>'
+      }</tbody></table>`;
+    }
+
+    else if (key === 'by-customer' || key === 'sales-ranking') {
+      const rows = await api('/reports/by-customer');
+      detail.innerHTML = `<table><thead><tr><th>Customer</th><th>Sales</th><th>Total spent</th></tr></thead><tbody>${
+        rows.map(r => `<tr><td>${r.name}</td><td>${r.sales}</td><td>${money(r.total)}</td></tr>`).join('')
+        || '<tr><td colspan="3" class="empty-state">No sales yet.</td></tr>'
+      }</tbody></table>`;
+    }
+
+    else if (key === 'low-stock') {
+      const rows = await api('/products/low-stock');
+      detail.innerHTML = `<table><thead><tr><th>Product</th><th>Category</th><th>Current stock</th><th>Alert level</th></tr></thead><tbody>${
+        rows.map(p => `<tr><td>${p.name}</td><td>${p.category}</td><td><span class="badge badge-danger">${p.stock} ${p.unit}</span></td><td>${p.minStock} ${p.unit}</td></tr>`).join('')
+        || '<tr><td colspan="4" class="empty-state">Nothing low right now.</td></tr>'
+      }</tbody></table>`;
+    }
+
+    else if (key === 'expiring') {
+      const rows = await api('/products/expiring?days=30');
+      detail.innerHTML = `<table><thead><tr><th>Product</th><th>Expiry date</th></tr></thead><tbody>${
+        rows.map(p => `<tr><td>${p.name}</td><td><span class="badge badge-gold">${new Date(p.expiryDate).toLocaleDateString()}</span></td></tr>`).join('')
+        || '<tr><td colspan="2" class="empty-state">Nothing expiring in the next 30 days.</td></tr>'
+      }</tbody></table>`;
+    }
+
+    else if (key === 'movements') {
+      const rows = await api('/stock/movements');
+      detail.innerHTML = `<table><thead><tr><th>Date</th><th>Product</th><th>Type</th><th>Qty</th><th>By</th><th>Note</th></tr></thead><tbody>${
+        rows.map(m => `<tr><td>${new Date(m.createdAt).toLocaleString()}</td><td>${m.productName}</td><td><span class="badge ${m.type==='in'?'badge-teal':m.type==='out'?'badge-danger':'badge-navy'}">${m.type}</span></td><td>${m.quantity}</td><td>${m.performedByName}</td><td>${m.note||''}</td></tr>`).join('')
+        || '<tr><td colspan="6" class="empty-state">No movements yet.</td></tr>'
+      }</tbody></table>`;
+    }
+
+    else if (key === 'purchases-by-supplier') {
+      const rows = await api('/reports/purchases-by-supplier');
+      detail.innerHTML = `<table><thead><tr><th>Supplier</th><th>Purchases</th><th>Total spent</th></tr></thead><tbody>${
+        rows.map(r => `<tr><td>${r.name}</td><td>${r.purchases}</td><td>${money(r.total)}</td></tr>`).join('')
+        || '<tr><td colspan="3" class="empty-state">No purchases recorded yet.</td></tr>'
+      }</tbody></table>`;
+    }
+
+    else if (key === 'debtors') {
+      const customers = await api('/customers');
+      const owing = customers.filter(c => c.debt > 0).sort((a, b) => b.debt - a.debt);
+      detail.innerHTML = `<table><thead><tr><th>Customer</th><th>Phone</th><th>Amount owed</th></tr></thead><tbody>${
+        owing.map(c => `<tr><td>${c.name}</td><td>${c.phone||'-'}</td><td><span class="badge badge-danger">${money(c.debt)}</span></td></tr>`).join('')
+        || '<tr><td colspan="3" class="empty-state">No customers currently owe anything.</td></tr>'
+      }</tbody></table>`;
+    }
+  } catch (err) {
+    detail.innerHTML = `<p class="empty-state">${err.message || 'Could not load this report.'}</p>`;
+  }
+}
+
+loadCurrency();
+loadReport('summary');
+</script>
+</body>
+</html>

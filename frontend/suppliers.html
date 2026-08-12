@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Suppliers</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS"></div>
+    <nav id="sidebar-nav"></nav>
+    <div class="role-tag" id="role-tag"></div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <h1>Suppliers & Accounts Payable</h1>
+      <div class="row" style="max-width:380px">
+        <button class="btn btn-secondary" onclick="openSupplierModal()">+ Add supplier</button>
+        <button class="btn btn-primary" onclick="openPurchaseModal()">Record purchase</button>
+      </div>
+    </div>
+    <div class="card">
+      <table>
+        <thead><tr><th>Name</th><th>Phone</th><th>You owe them</th><th></th></tr></thead>
+        <tbody id="suppliers-table"></tbody>
+      </table>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>Purchase history</h3>
+      <table>
+        <thead><tr><th>Date</th><th>Supplier</th><th>Items</th><th>Total</th><th>Status</th></tr></thead>
+        <tbody id="purchases-table"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="supplier-modal" style="display:none">
+  <div class="modal" style="width:340px">
+    <h3 id="supplier-modal-title">Add supplier</h3>
+    <input type="hidden" id="s-id">
+    <div class="field"><label>Name</label><input type="text" id="s-name"></div>
+    <div class="field"><label>Phone</label><input type="text" id="s-phone"></div>
+    <div class="field"><label>Address</label><input type="text" id="s-address"></div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('supplier-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="saveSupplier()">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="payable-modal" style="display:none">
+  <div class="modal" style="width:320px">
+    <h3 id="payable-title">Update payable</h3>
+    <input type="hidden" id="payable-id">
+    <div class="field"><label>Amount</label><input type="number" id="payable-amount"></div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('payable-modal')">Cancel</button>
+      <button class="btn btn-teal" onclick="submitPayable('add')">Add to payable</button>
+      <button class="btn btn-primary" onclick="submitPayable('pay')">Record payment</button>
+    </div>
+  </div>
+</div>
+
+<datalist id="product-names-list"></datalist>
+
+<div class="modal-backdrop" id="purchase-modal" style="display:none">
+  <div class="modal">
+    <h3>Record a purchase from a supplier</h3>
+    <div class="field"><label>Supplier</label><select id="pu-supplier"></select></div>
+    <div id="purchase-lines"></div>
+    <button class="btn btn-outline btn-sm" onclick="addPurchaseLine()">+ Add product</button>
+    <div class="field" style="margin-top:14px">
+      <label>Payment</label>
+      <select id="pu-payment-status">
+        <option value="paid">Paid now</option>
+        <option value="credit">On credit (adds to what you owe them)</option>
+      </select>
+    </div>
+    <div id="pu-method-field">
+      <div class="field">
+        <label>Paid using</label>
+        <select id="pu-payment-method">
+          <option value="cash">Cash</option>
+          <option value="mpesa">M-Pesa</option>
+          <option value="tigopesa">Tigo Pesa</option>
+          <option value="airtelmoney">Airtel Money</option>
+          <option value="halopesa">HaloPesa</option>
+          <option value="bank">Bank</option>
+        </select>
+      </div>
+      <div class="field" id="pu-account-field">
+        <label>Which account/number paid?</label>
+        <select id="pu-account"><option value="">-- Cash drawer --</option></select>
+      </div>
+    </div>
+    <div class="field"><label>Note</label><input type="text" id="pu-note"></div>
+    <div class="row">
+      <button class="btn btn-outline" onclick="closeModal('purchase-modal')">Cancel</button>
+      <button class="btn btn-primary" onclick="savePurchase()">Save purchase</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireLogin();
+enforceLicense();
+requireRoles(['admin', 'manager']);
+renderSidebar('suppliers.html');
+let allProducts = [];
+
+async function loadSuppliers() {
+  await loadCurrency();
+  const suppliers = await api('/suppliers');
+  document.getElementById('suppliers-table').innerHTML = suppliers.map(s => `
+    <tr>
+      <td>${s.name}</td><td>${s.phone || '-'}</td>
+      <td>${s.payable > 0 ? `<span class="badge badge-danger">${fmtMoney(s.payable)}</span>` : fmtMoney(0)}</td>
+      <td>
+        <button class="btn btn-outline btn-sm" onclick="editSupplier('${s.id}')">Edit</button>
+        <button class="btn btn-outline btn-sm" onclick="openPayable('${s.id}')">Manage payable</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteSupplier('${s.id}')">Delete</button>
+      </td>
+    </tr>
+  `).join('') || '<tr><td colspan="4" class="empty-state">No suppliers yet.</td></tr>';
+  window.__suppliersCache = suppliers;
+
+  const purchases = (await api('/expenses')).filter(e => e.type === 'purchase');
+  document.getElementById('purchases-table').innerHTML = purchases.map(p => `
+    <tr>
+      <td>${new Date(p.createdAt).toLocaleDateString()}</td>
+      <td>${p.supplierName || '-'}</td>
+      <td>${p.items.map(i => `${i.name} x${i.quantity}`).join(', ')}</td>
+      <td>${fmtMoney(p.amount)}</td>
+      <td><span class="badge ${p.paymentStatus === 'credit' ? 'badge-danger' : 'badge-teal'}">${p.paymentStatus}</span></td>
+    </tr>
+  `).join('') || '<tr><td colspan="5" class="empty-state">No purchases recorded yet.</td></tr>';
+}
+
+async function openPurchaseModal() {
+  const suppliers = await api('/suppliers');
+  allProducts = await api('/products');
+  document.getElementById('pu-supplier').innerHTML = suppliers.map(s => `<option value="${s.id}">${s.name}</option>`).join('') || '<option value="">Add a supplier first</option>';
+  document.getElementById('product-names-list').innerHTML = allProducts.map(p => `<option value="${p.name}">`).join('');
+  document.getElementById('purchase-lines').innerHTML = '';
+  addPurchaseLine();
+  await refreshAccountOptions();
+  document.getElementById('purchase-modal').style.display = 'flex';
+}
+
+async function refreshAccountOptions() {
+  const settings = await api('/settings').catch(() => ({ paymentAccounts: [] }));
+  const method = document.getElementById('pu-payment-method').value;
+  const accountField = document.getElementById('pu-account-field');
+  if (method === 'cash') {
+    accountField.style.display = 'none';
+  } else {
+    accountField.style.display = 'block';
+    const matches = (settings.paymentAccounts || []).filter(a => a.network === method);
+    document.getElementById('pu-account').innerHTML = matches.length
+      ? matches.map(a => `<option value="${a.id}">${a.label} (${a.accountNumber})</option>`).join('')
+      : '<option value="">No account set up for this network - add one in Settings</option>';
+  }
+}
+document.getElementById('pu-payment-method').addEventListener('change', refreshAccountOptions);
+
+function addPurchaseLine() {
+  const div = document.createElement('div');
+  div.className = 'row';
+  div.innerHTML = `
+    <input type="text" class="pu-product-name" list="product-names-list" placeholder="Product name (existing or new)">
+    <input type="number" class="pu-qty" placeholder="Qty" value="1" style="max-width:80px">
+    <input type="number" class="pu-cost" placeholder="Unit cost" style="max-width:110px">
+    <input type="number" class="pu-sellprice" placeholder="Sell price (if new)" style="max-width:130px">
+  `;
+  document.getElementById('purchase-lines').appendChild(div);
+}
+
+document.getElementById('pu-payment-status').addEventListener('change', (e) => {
+  document.getElementById('pu-method-field').style.display = e.target.value === 'paid' ? 'block' : 'none';
+});
+
+async function savePurchase() {
+  const items = [...document.querySelectorAll('#purchase-lines .row')].map(row => ({
+    productName: row.querySelector('.pu-product-name').value.trim(),
+    quantity: row.querySelector('.pu-qty').value,
+    unitCost: row.querySelector('.pu-cost').value,
+    sellPrice: row.querySelector('.pu-sellprice').value || undefined
+  }));
+  try {
+    await api('/expenses/purchase', { method: 'POST', body: {
+      supplierId: document.getElementById('pu-supplier').value,
+      items,
+      paymentStatus: document.getElementById('pu-payment-status').value,
+      paymentMethod: document.getElementById('pu-payment-method').value,
+      accountId: document.getElementById('pu-account').value || null,
+      note: document.getElementById('pu-note').value
+    }});
+    toast('Purchase recorded, stock updated', 'success');
+    closeModal('purchase-modal');
+    loadSuppliers();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+function openSupplierModal() {
+  document.getElementById('supplier-modal-title').textContent = 'Add supplier';
+  document.getElementById('s-id').value = '';
+  document.getElementById('s-name').value = '';
+  document.getElementById('s-phone').value = '';
+  document.getElementById('s-address').value = '';
+  document.getElementById('supplier-modal').style.display = 'flex';
+}
+function editSupplier(id) {
+  const s = (window.__suppliersCache || []).find(x => x.id === id);
+  if (!s) return;
+  document.getElementById('supplier-modal-title').textContent = 'Edit supplier';
+  document.getElementById('s-id').value = s.id;
+  document.getElementById('s-name').value = s.name;
+  document.getElementById('s-phone').value = s.phone || '';
+  document.getElementById('s-address').value = s.address || '';
+  document.getElementById('supplier-modal').style.display = 'flex';
+}
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+async function saveSupplier() {
+  const id = document.getElementById('s-id').value;
+  const payload = {
+    name: document.getElementById('s-name').value,
+    phone: document.getElementById('s-phone').value,
+    address: document.getElementById('s-address').value
+  };
+  try {
+    if (id) await api('/suppliers/' + id, { method: 'PUT', body: payload });
+    else await api('/suppliers', { method: 'POST', body: payload });
+    toast(id ? 'Supplier updated' : 'Supplier added', 'success');
+    closeModal('supplier-modal');
+    loadSuppliers();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function deleteSupplier(id) {
+  if (!confirm('Delete this supplier? This does not delete past purchases.')) return;
+  try {
+    await api('/suppliers/' + id, { method: 'DELETE' });
+    toast('Supplier deleted', 'success');
+    loadSuppliers();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+function openPayable(id) {
+  document.getElementById('payable-id').value = id;
+  document.getElementById('payable-modal').style.display = 'flex';
+}
+
+async function submitPayable(action) {
+  const id = document.getElementById('payable-id').value;
+  const amount = document.getElementById('payable-amount').value;
+  try {
+    await api(`/suppliers/${id}/${action === 'add' ? 'payable' : 'pay'}`, { method: 'POST', body: { amount } });
+    toast('Updated', 'success');
+    closeModal('payable-modal');
+    loadSuppliers();
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+loadSuppliers();
+</script>
+</body>
+</html>

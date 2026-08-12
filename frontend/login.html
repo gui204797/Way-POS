@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Log in</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="login-wrap">
+  <div class="login-card">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS" style="height:48px"></div>
+    <form id="login-form">
+      <div class="field">
+        <label>Username</label>
+        <input type="text" id="username" placeholder="e.g. admin" required autofocus>
+      </div>
+      <div class="field">
+        <label>Password</label>
+        <input type="password" id="password" placeholder="Your password" required>
+      </div>
+      <button type="submit" class="btn btn-primary btn-block">Log in</button>
+    </form>
+    <p class="login-hint">First time here? <a href="signup.html">Set up your business</a></p>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+// If no admin account exists yet, send them to the setup screen instead
+(async function checkSetup() {
+  try {
+    const status = await fetch('/api/auth/setup/status').then(r => r.json());
+    if (!status.setupComplete) window.location.href = 'signup.html';
+  } catch {}
+})();
+
+document.getElementById('login-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const username = document.getElementById('username').value.trim();
+  const password = document.getElementById('password').value;
+  try {
+    const data = await api('/auth/login', { method: 'POST', body: { username, password } });
+    setSession(data.token, data.user);
+    // Send each role straight to where it belongs, instead of always loading
+    // index.html first and bouncing non-admins away from it (that bounce is
+    // what caused the "page just flickers" symptom).
+    window.location.href = data.user.role === 'cashier' ? 'pos.html' : 'index.html';
+  } catch (err) {
+    toast(err.message, 'error');
+  }
+});
+
+// Already logged in? Skip straight to the dashboard.
+if (getToken()) window.location.href = 'index.html';
+</script>
+</body>
+</html>

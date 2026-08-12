@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1">
+<title>Way POS - Dashboard</title>
+<link rel="icon" href="icons/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="app-shell">
+  <div class="sidebar">
+    <div class="brand"><img src="assets/logo.svg" alt="Way POS"></div>
+    <nav id="sidebar-nav"></nav>
+    <div class="role-tag" id="role-tag"></div>
+  </div>
+  <div class="main">
+    <div class="topbar">
+      <h1>Business overview</h1>
+      <div class="row" style="max-width:220px">
+        <select id="period-select" onchange="loadSummary()" class="btn btn-outline" style="appearance:none;-webkit-appearance:none;padding-right:30px;background-image:url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%236B7280%22 stroke-width=%222%22><path d=%22M6 9l6 6 6-6%22/></svg>');background-repeat:no-repeat;background-position:right 10px center;background-size:14px;">
+          <option value="today">Today</option>
+          <option value="week">This week</option>
+          <option value="month" selected>This month</option>
+          <option value="all">All time</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="grid grid-4" style="margin-bottom:20px">
+      <div class="card stat gold"><div class="label">Total Sales</div><div class="value" id="s-total">-</div></div>
+      <div class="card stat teal"><div class="label">Amount Received</div><div class="value" id="s-received">-</div></div>
+      <div class="card stat danger"><div class="label">Outstanding Debt</div><div class="value" id="s-outstanding">-</div></div>
+      <div class="card stat" id="net-profit-card"><div class="label">Net Profit / Loss</div><div class="value" id="s-netprofit">-</div></div>
+    </div>
+
+    <div class="grid grid-2" style="margin-bottom:16px">
+      <div class="card">
+        <h3>Profit vs. expenses</h3>
+        <div id="profit-loss-chart"></div>
+      </div>
+      <div class="card">
+        <h3>Sales by payment method</h3>
+        <div id="by-method"></div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h3>Account balances</h3>
+      <div id="account-balances"></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h3>Alerts</h3>
+      <div id="alerts"><p class="empty-state">Loading...</p></div>
+    </div>
+
+    <div class="card" style="margin-top:16px">
+      <h3>Top selling products</h3>
+      <table>
+        <thead><tr><th>Product</th><th>Qty sold</th><th>Revenue</th></tr></thead>
+        <tbody id="top-products"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script>
+requireLogin();
+enforceLicense();
+requireRoles(['admin', 'manager']);
+renderSidebar('index.html');
+
+async function loadSummary() {
+  const period = document.getElementById('period-select').value;
+  const now = new Date();
+  let from = null;
+  if (period === 'today') {
+    from = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+  } else if (period === 'week') {
+    const day = now.getDay(); // 0 = Sunday
+    const diffToMonday = (day === 0 ? 6 : day - 1);
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - diffToMonday);
+    from = monday.toISOString();
+  } else if (period === 'month') {
+    from = new Date(now.getFullYear(), now.getMonth(), 1).toISOString();
+  } // 'all' leaves from as null
+  const qs = from ? `?from=${encodeURIComponent(from)}` : '';
+  try {
+    await loadCurrency();
+    const s = await api('/reports/summary' + qs);
+    document.getElementById('s-total').textContent = fmtMoney(s.totalSales);
+    document.getElementById('s-received').textContent = fmtMoney(s.totalReceived);
+    document.getElementById('s-outstanding').textContent = fmtMoney(s.outstanding);
+    document.getElementById('s-netprofit').textContent = fmtMoney(s.netProfit);
+    const netCard = document.getElementById('net-profit-card');
+    netCard.className = 'card stat ' + (s.netProfit < 0 ? 'danger' : 'teal');
+
+    renderBarChart('profit-loss-chart', [
+      { label: 'Gross profit (sales margin)', value: s.profit, color: '#159895' },
+      { label: 'Stock purchases (from suppliers)', value: s.purchaseExpenses, color: '#FF6A3D' },
+      { label: 'Other expenses (rent, bills...)', value: s.otherExpenses, color: '#D64545' },
+      { label: 'Net profit / loss', value: s.netProfit }
+    ]);
+
+    const methods = { cash: 'Cash', mpesa: 'M-Pesa', tigopesa: 'Tigo Pesa', airtelmoney: 'Airtel Money', halopesa: 'HaloPesa', bank: 'Bank Transfer', card: 'Card', store_credit: 'Store Credit', debt: 'Debt' };
+    const pieData = Object.entries(s.byMethod).map(([k, v]) => ({ label: methods[k] || k, value: v }));
+    renderPieChart('by-method', pieData);
+  } catch (err) { toast(err.message, 'error'); }
+}
+
+async function loadTopProducts() {
+  try {
+    const top = await api('/reports/top-products');
+    document.getElementById('top-products').innerHTML = top.map(p =>
+      `<tr><td>${p.name}</td><td>${p.quantity}</td><td>${fmtMoney(p.revenue)}</td></tr>`
+    ).join('') || '<tr><td colspan="3" class="empty-state">No sales yet.</td></tr>';
+  } catch (err) { /* non-critical */ }
+}
+
+async function loadAlerts() {
+  try {
+    const [low, expiring] = await Promise.all([
+      api('/products/low-stock'),
+      api('/products/expiring?days=14')
+    ]);
+    let html = '';
+    if (low.length) html += `<p><span class="badge badge-danger">Low stock</span> ${low.map(p => p.name).join(', ')}</p>`;
+    if (expiring.length) html += `<p><span class="badge badge-gold">Expiring soon</span> ${expiring.map(p => p.name).join(', ')}</p>`;
+    document.getElementById('alerts').innerHTML = html || '<p class="empty-state">No alerts. All good!</p>';
+  } catch (err) { /* non-critical */ }
+}
+
+async function loadAccountBalances() {
+  try {
+    const accounts = await api('/reports/account-balances');
+    document.getElementById('account-balances').innerHTML = accounts.map(a => `
+      <div class="cart-line">
+        <span>${a.label}${a.accountNumber ? ' - ' + a.accountNumber : ''}</span>
+        <strong>${fmtMoney(a.balance)}</strong>
+      </div>
+    `).join('') || '<p class="empty-state">No accounts set up yet - add them in Settings.</p>';
+  } catch (err) { /* non-critical */ }
+}
+
+loadSummary();
+loadAlerts();
+loadTopProducts();
+loadAccountBalances();
+</script>
+</body>
+</html>
