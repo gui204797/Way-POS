@@ -45,7 +45,7 @@
       "shortcutName": "Way Server"
     },
     "mac": {
-      "target": [{ "target": "dmg", "arch": ["x64", "arm64"] }],
+      "target": [{ "target": "dmg", "arch": ["x64"] }],
       "icon": "build/icon.png",
       "category": "public.app-category.business"
     },
