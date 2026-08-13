@@ -1,0 +1,116 @@
+name: Build Way POS installers
+
+# Runs automatically when you push a version tag (e.g. v1.0.0), and can also
+# be triggered manually from the Actions tab for a test build without
+# publishing a release. Builds BOTH apps (Way Server + Way Admin) for
+# BOTH platforms (Windows + Mac), then zips each platform's pair of
+# installers into one file - that's the single zip your website offers.
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+  workflow_dispatch: {}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-13]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Install backend dependencies (bundled into both apps)
+        run: npm install --omit=dev
+        working-directory: backend
+
+      - name: Install Way Server dependencies
+        run: npm install
+        working-directory: electron-server
+
+      - name: Install Way Admin dependencies
+        run: npm install
+        working-directory: electron-admin
+
+      - name: Build Way Server (Windows)
+        if: runner.os == 'Windows'
+        run: npm run build:win
+        working-directory: electron-server
+
+      - name: Build Way Admin (Windows)
+        if: runner.os == 'Windows'
+        run: npm run build:win
+        working-directory: electron-admin
+
+      - name: Build Way Server (Mac)
+        if: runner.os == 'macOS'
+        run: npm run build:mac
+        working-directory: electron-server
+
+      - name: Build Way Admin (Mac)
+        if: runner.os == 'macOS'
+        run: npm run build:mac
+        working-directory: electron-admin
+
+      # ---- Windows: collect both .exe installers into one zip ----
+      - name: Package Windows zip
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path release/WayPOS-Windows
+          Copy-Item electron-server/dist/*.exe release/WayPOS-Windows/
+          Copy-Item electron-admin/dist/*.exe release/WayPOS-Windows/
+          Copy-Item RELEASE-README.txt release/WayPOS-Windows/ -ErrorAction SilentlyContinue
+          Compress-Archive -Path release/WayPOS-Windows/* -DestinationPath release/WayPOS-Windows.zip
+
+      - name: Upload Windows zip
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: WayPOS-Windows
+          path: release/WayPOS-Windows.zip
+
+      # ---- Mac: collect both .dmg installers into one zip ----
+      - name: Package Mac zip
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p release/WayPOS-Mac
+          cp electron-server/dist/*.dmg release/WayPOS-Mac/
+          cp electron-admin/dist/*.dmg release/WayPOS-Mac/
+          cp RELEASE-README.txt release/WayPOS-Mac/ 2>/dev/null || true
+          cd release && zip -r WayPOS-Mac.zip WayPOS-Mac
+
+      - name: Upload Mac zip
+        if: runner.os == 'macOS'
+        uses: actions/upload-artifact@v4
+        with:
+          name: WayPOS-Mac
+          path: release/WayPOS-Mac.zip
+
+  release:
+    # Only runs when triggered by pushing a version tag - a manual test run
+    # (workflow_dispatch) just builds and uploads the zips above, without
+    # creating a public release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download both platform zips
+        uses: actions/download-artifact@v4
+        with:
+          path: installers
+
+      - name: Publish a GitHub Release with both zips attached
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            installers/WayPOS-Windows/WayPOS-Windows.zip
+            installers/WayPOS-Mac/WayPOS-Mac.zip
